@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caja del negocio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ffd84a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--soft:light-dark(#5b6672,#a7b0ba);--line:light-dark(#e3e7eb,#262d35);--card:light-dark(#f4f6f8,#171d23);--y:#ffd84a;--onY:#101418;--good:light-dark(#0b7a4b,#5fd39a);--bad:light-dark(#b42318,#ff8a80);--acc:light-dark(#101418,#ffd84a);--onAcc:light-dark(#ffffff,#101418)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Roboto,sans-serif;overflow-x:clip;padding-bottom:96px}
+h1,h2,h3{line-height:1.1;margin:0}h2{font-size:20px;font-weight:700}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+.muted{color:var(--soft)}.good{color:var(--good)}.bad{color:var(--bad)}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:16px 0 8px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top h1{font-size:22px;font-weight:800}
+.rates{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
+.rate{flex:none;border:1px solid var(--line);border-radius:12px;padding:6px 10px;font-size:13px;background:var(--bg)}
+.rate b{display:block;font-size:15px}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px;font-size:14px;font-weight:600}
+.status{font-size:13px;margin:4px 0 0}
+</style>
+<header class="wrap">
+  <div class="top"><h1>Caja del negocio</h1><span id="who" class="muted" style="font-size:13px"></span></div>
+  <div class="rates" id="rates"><span class="rate muted">Cargando tasas…</span></div>
+  <p class="status muted" id="status">Conectando…</p>
+</header>
+
+<style>
+.hero{background:var(--y);color:var(--onY);border-radius:20px;padding:18px 18px 16px;margin:8px 0 16px}
+.hero .lbl{font-size:15px;font-weight:600}
+.hero .big{font-size:46px;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:4px 0 10px}
+.hero .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:14px}
+.hero .row b{display:block;font-size:18px}
+.alerts{display:grid;gap:8px;margin-bottom:16px}
+.alert{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;gap:12px;align-items:center;background:var(--card)}
+.alert b{font-size:17px}
+.quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:20px}
+.qb{border:0;border-radius:16px;padding:16px 14px;min-height:64px;text-align:start;font-weight:700;font-size:16px;background:var(--card)}
+.qb small{display:block;font-weight:500;color:var(--soft);font-size:13px}
+.qb.main{background:var(--acc);color:var(--onAcc)}.qb.main small{color:inherit;opacity:.8}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:8px 0}
+.list{display:grid}
+.op{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.op .t{font-weight:700}.op .m{font-size:14px;color:var(--soft)}
+.op .p{text-align:end;font-weight:700}.op .w{grid-column:1/-1;font-size:13px;color:var(--bad)}
+.op{cursor:pointer}.op .acts{grid-column:1/-1;display:none;gap:8px;margin-top:4px}.op.open .acts{display:flex}
+.mini{border:1px solid var(--line);background:none;border-radius:999px;padding:4px 12px;min-height:36px;font-size:13px;font-weight:600}
+.mini.danger{color:var(--bad);border-color:var(--bad)}
+.empty{padding:24px;text-align:center;color:var(--soft);background:var(--card);border-radius:16px}
+.view{display:none}.view.on{display:block}
+</style>
+<main class="wrap">
+  <section class="view on" id="v-inicio">
+    <div class="hero"><div class="lbl">Ganancia de hoy</div><div class="big num" id="hToday">—</div>
+      <div class="row"><div>Semana<b class="num" id="hWeek">—</b></div><div>Mes<b class="num" id="hMonth">—</b></div><div>Operaciones hoy<b class="num" id="hCount">0</b></div></div></div>
+    <div class="alerts" id="alerts"></div>
+    <div class="quick">
+      <button class="qb main" data-new="zelle">+ Zelle<small>Captura o monto</small></button>
+      <button class="qb" data-new="pago">+ Pago del contacto<small>USDT o USDC recibido</small></button>
+      <button class="qb" data-new="cambio">+ Cambio<small>Compra o venta de divisas</small></button>
+      <button class="qb" data-new="clasica">+ Clásica<small>Recoger Clásica pagando USD</small></button>
+      <button class="qb" data-new="aporte">+ Entrada o salida<small>Saldo inicial, retiro</small></button>
+    </div>
+    <div class="sec"><h2>Hoy</h2><button class="mini" data-go="historial">Ver historial</button></div>
+    <div class="list" id="todayList"></div>
+  </section>
+
+  <section class="view" id="v-cajas">
+    <style>
+    .boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 20px}
+    .box{background:var(--card);border-radius:16px;padding:14px;border:0;text-align:start}
+    .box .n{font-size:13px;color:var(--soft);font-weight:600}.box .v{font-size:22px;font-weight:800;margin-top:2px}
+    .box.sel{outline:2px solid var(--acc)}
+    .lot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+    .lot .m{font-size:13px;color:var(--soft)}
+    </style>
+    <h2 style="margin-top:8px">Cajas</h2>
+    <div class="boxes" id="boxes"></div>
+    <div class="sec"><h2>Te debe tu contacto</h2><b class="num" id="owedTot"></b></div>
+    <div class="list" id="owedList"></div>
+    <div class="sec" style="margin-top:20px"><h2 id="lotsTitle">Lotes</h2></div>
+    <p class="muted" style="margin:0 0 4px;font-size:14px">Cada lote guarda lo que te costó. Al vender eliges de cuál sale.</p>
+    <div class="list" id="lotsList"></div>
+  </section>
+
+  <section class="view" id="v-historial">
+    <style>.filters{display:flex;gap:8px;overflow-x:auto;padding:8px 0;scrollbar-width:none}.chip.on{background:var(--acc);color:var(--onAcc);border-color:var(--acc)}.day{display:flex;justify-content:space-between;margin:18px 0 0;font-weight:700}</style>
+    <h2 style="margin-top:8px">Historial</h2>
+    <div class="filters" id="fType"></div>
+    <div class="filters" id="fRange"></div>
+    <div class="filters" id="fPeople"></div>
+    <div id="histList"></div>
+  </section>
+
+  <section class="view" id="v-ajustes">
+    <style>
+    .card{background:var(--card);border-radius:16px;padding:16px;margin:12px 0}
+    .agent{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:end;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)}.agent .nm{grid-column:1/-1}
+    </style>
+    <h2 style="margin-top:8px">Ajustes</h2>
+    <div class="card"><h3>Agentes que reciben los Zelle</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Su porcentaje se aplica dividiendo: llegan 104 al 4 % → pagas 100.</p>
+      <div id="agents"></div><button class="mini" id="addAgent">+ Agregar agente</button></div>
+    <div class="card"><h3>Tu contacto en EE.UU.</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Te paga en USDT lo que llegó menos este porcentaje (restando).</p>
+      <label class="f"><span>Porcentaje del contacto</span><input id="cpct" inputmode="decimal"></label></div>
+    <div class="card"><h3>Clásica</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Porcentaje con que recoges Clásica, dividiendo: 100 al 7 % → pagas 93,46 USD.</p>
+      <label class="f"><span>Porcentaje habitual</span><input id="clapct" inputmode="decimal"></label></div>
+    <div class="card"><h3>Tasas</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Las pones tú cada día, mirando elTOQUE. La de CUP por transferencia sale sola de tus cambios.</p>
+      <button class="chip" data-new="tasas">Ver o editar las tasas de hoy</button></div>
+    <div class="card"><h3>Copia de seguridad</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Todo se guarda solo en este teléfono. Descarga una copia a menudo y guárdala en otro lugar (Telegram, correo, la computadora). Con "Cargar copia" la pasas a otro teléfono o recuperas tus datos.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="chip" id="dlBackup">Descargar copia</button><label class="chip" style="display:inline-flex;align-items:center;cursor:pointer">Cargar copia<input type="file" id="upBackup" accept=".json,application/json,text/plain" hidden></label><button class="chip" id="copyAll">Copiar como texto</button></div>
+      <p id="copyMsg" class="muted" style="font-size:14px;margin:8px 0 0"></p></div>
+  </section>
+</main>
+
+<style>
+nav{position:fixed;inset:auto 0 0 0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav button{border:0;background:none;min-height:52px;border-radius:12px;font-size:13px;font-weight:700;color:var(--soft)}
+nav button.on{color:var(--ink);background:var(--card)}
+.sheet{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.sheet.on{display:flex}
+.pane{background:var(--bg);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom))}
+.pane h2{font-size:22px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.x{border:0;background:var(--card);border-radius:999px;width:44px;height:44px;font-size:20px}
+.f{display:grid;gap:4px;margin-bottom:12px}.f span{font-size:14px;font-weight:600;color:var(--soft)}
+input,select{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);font-size:16px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
+.seg button{border:0;background:none;min-height:46px;font-weight:700}.seg button.on{background:var(--acc);color:var(--onAcc)}
+.sum{background:var(--card);border-radius:14px;padding:12px 14px;margin:4px 0 14px;font-size:15px;display:grid;gap:4px}
+.sum b{font-size:17px}
+.save{width:100%;border:0;border-radius:14px;min-height:54px;background:var(--acc);color:var(--onAcc);font-weight:800;font-size:17px}
+.save:disabled{opacity:.5}
+.err{color:var(--bad);font-size:14px;min-height:20px;margin:6px 0}
+.cap{border:1px dashed var(--line);border-radius:14px;padding:12px;margin-bottom:14px}
+.caprow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;margin-top:8px;align-items:center}
+</style>
+<nav id="nav">
+  <button class="on" data-go="inicio">Inicio</button><button data-go="cajas">Cajas</button><button data-go="historial">Historial</button><button data-go="ajustes">Ajustes</button>
+</nav>
+<div class="sheet" id="sheet"><div class="pane" id="pane" role="dialog" aria-modal="true"></div></div>
+
+<script src="localdb.js"></script>
+<script src="engine.js"></script>
+<script src="ocrparse.js"></script>
+<script src="tesseract.min.js"></script>
+<script src="ocr.js"></script>
+<script src="app.js"></script>
+<script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
+</body>
+</html>

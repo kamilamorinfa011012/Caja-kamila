@@ -1,0 +1,199 @@
+// Motor de cálculo: reproduce todas las operaciones en orden y calcula lotes, cajas,
+// lo que debe el contacto y la ganancia real de cada negocio. Sin promedios.
+(function (root) {
+  const CURS = ["CUP", "CUPT", "USD", "EUR", "USDT", "USDC", "CLA"];
+  const NAMES = { CUP: "CUP efectivo", CUPT: "CUP transferencia", USD: "USD efectivo", EUR: "EUR", USDT: "USDT (BEP20)", USDC: "USDC (Polygon)", CLA: "Clásica" };
+  // Monedas "de efectivo": al recibirlas se cierra la ganancia. Al recibir USDT, USDC o Clásica el costo sigue con el lote.
+  const HOME = new Set(["CUP", "CUPT", "USD", "EUR"]);
+  const STABLE = new Set(["USDT", "USDC"]);
+  const EPS = 1e-7;
+  const r6 = v => Math.round(v * 1e6) / 1e6;
+  // USDT y USDC valen lo mismo: comparten la clave de costo.
+  const key = c => (STABLE.has(c) ? "USDT" : c);
+  const dayOf = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const scale = (cost, f) => { const o = {}; for (const k in cost) o[k] = cost[k] * f; return o; };
+  const addTo = (a, b) => { for (const k in b) a[k] = (a[k] || 0) + b[k]; return a; };
+  const isSelf = (cost, cur, qty) => { const ks = Object.keys(cost); return ks.length === 1 && ks[0] === key(cur) && Math.abs(cost[ks[0]] - qty) < 1e-6 * Math.max(1, qty); };
+
+  // Tasas: valor en CUP efectivo de 1 unidad. CUPT sale de la tasa manual de transferencia (CUP transf. por 1 USD).
+  function rateTable(ratesByDate, cuptByDay = {}) {
+    const days = Object.keys(ratesByDate || {}).sort();
+    const cdays = Object.keys(cuptByDay).sort();
+    return day => {
+      let doc = null;
+      for (const d of days) { if (d <= day) doc = ratesByDate[d]; else break; }
+      if (!doc && days.length) doc = ratesByDate[days[0]];
+      if (!doc) return null;
+      // CUP por transferencia por 1 USD: primero lo que salió de tus propios cambios de ese día, si no la tasa manual, si no tus cambios anteriores.
+      let own = cuptByDay[day] || null;
+      if (!own && !+doc.CUPT_USD) { for (const d of cdays) { if (d <= day) own = cuptByDay[d]; else break; } }
+      const usd = +doc.USD || null, usdt = +doc.USDT || usd, cupt = own || +doc.CUPT_USD || null;
+      return { CUP: 1, USD: usd, EUR: +doc.EUR || null, USDT: usdt, USDC: usdt, CLA: +doc.CLA || null, CUPT: usd && cupt ? usd / cupt : null, CUPT_USD: cupt, cuptOwn: !!cuptByDay[day], date: doc._date };
+    };
+  }
+  // Valor en CUP de un mapa de costo o de una cantidad; null si falta una tasa.
+  function cupValue(map, R) {
+    let s = 0;
+    for (const k in map) { const r = R && R[k]; if (!r) return null; s += map[k] * r; }
+    return s;
+  }
+  function toUSD(profit, R) {
+    const ks = Object.keys(profit).filter(k => Math.abs(profit[k]) > EPS);
+    if (!ks.length) return 0;
+    if (ks.length === 1 && ks[0] === "USD") return profit.USD;
+    const v = cupValue(profit, R);
+    if (v == null || !R || !R.USD) return null;
+    return v / R.USD;
+  }
+
+  function replay(opsIn, ratesByDate, cfg) {
+    const ops = [...opsIn].sort((a, b) => (a.t - b.t) || ((a.created || 0) - (b.created || 0)) || (String(a.id) < String(b.id) ? -1 : 1));
+    // Tasa de CUP por transferencia que sale de tus cambios entre USD y CUP por transferencia de cada día.
+    const tally = {};
+    for (const op of ops) if (op.type === "cambio" && ((op.giveCur === "USD" && op.getCur === "CUPT") || (op.giveCur === "CUPT" && op.getCur === "USD"))) {
+      const d = dayOf(op.t), t = (tally[d] ||= { cupt: 0, usd: 0 });
+      if (op.giveCur === "USD") { t.usd += +op.giveAmt; t.cupt += +op.getAmt; } else { t.cupt += +op.giveAmt; t.usd += +op.getAmt; }
+    }
+    const cuptByDay = {};
+    for (const d in tally) if (tally[d].usd > 0) cuptByDay[d] = tally[d].cupt / tally[d].usd;
+    const rateOn = rateTable(ratesByDate, cuptByDay);
+    const lots = Object.fromEntries(CURS.map(c => [c, []]));
+    const deficit = Object.fromEntries(CURS.map(c => [c, 0]));
+    const recv = [];
+    const res = {};
+    const R0 = { CUP: 1 };
+    let seq = 0;
+
+    const result = id => (res[id] ||= { profit: {}, usd: 0, missing: false, gen: {}, genUSD: 0, genMissing: false, warn: [], info: [] });
+    // Ganancia realizada en la operación `at`, y atribuida también al negocio que la originó.
+    function realize(at, origin, profit, R) {
+      const a = result(at);
+      addTo(a.profit, profit);
+      if (origin && origin !== at) { const o = result(origin); addTo(o.gen, profit); }
+    }
+    // Cerrar una porción: recibir `qty` de `cur` a cambio de algo que costó `cost`.
+    function closeProfit(qty, cur, cost, R) {
+      const ks = Object.keys(cost);
+      if (ks.length === 1 && ks[0] === key(cur)) return { [cur]: qty - cost[ks[0]] };
+      const a = cupValue({ [cur]: qty }, R), b = cupValue(cost, R);
+      if (a == null || b == null) return null;
+      return { CUP: a - b };
+    }
+    function addLot(cur, qty, cost, origin, src, t, opId, R) {
+      if (qty <= EPS) return;
+      if (deficit[cur] > EPS) {
+        const cover = Math.min(deficit[cur], qty), f = cover / qty;
+        const part = scale(cost, f);
+        if (!isSelf(part, cur, cover)) {
+          const p = closeProfit(cover, cur, part, R);
+          if (p) realize(opId, origin, p, R); else result(opId).missing = true;
+        }
+        deficit[cur] = r6(deficit[cur] - cover);
+        cost = scale(cost, 1 - f); qty = r6(qty - cover);
+        if (qty <= EPS) return;
+      }
+      lots[cur].push({ id: opId + ":" + (seq++), cur, qty, cost, origin, src, t });
+    }
+    function take(cur, qty, pick, opId) {
+      const pieces = [];
+      let rem = qty;
+      const order = [];
+      for (const k of pick || []) { const l = lots[cur].find(x => x.id === k); if (l && !order.includes(l)) order.push(l); }
+      // Automático: primero lo comprado (lotes con costo), del más antiguo al más nuevo; el dinero propio al final.
+      for (const l of lots[cur]) if (!order.includes(l) && !isSelf(l.cost, cur, l.qty)) order.push(l);
+      for (const l of lots[cur]) if (!order.includes(l)) order.push(l);
+      for (const l of order) {
+        if (rem <= EPS) break;
+        const q = Math.min(l.qty, rem), f = q / l.qty;
+        pieces.push({ qty: q, cost: scale(l.cost, f), origin: l.origin, src: l.src });
+        l.cost = scale(l.cost, 1 - f); l.qty = r6(l.qty - q); rem = r6(rem - q);
+      }
+      lots[cur] = lots[cur].filter(l => l.qty > EPS);
+      if (rem > EPS) {
+        deficit[cur] = r6(deficit[cur] + rem);
+        pieces.push({ qty: rem, cost: { [key(cur)]: rem }, origin: null, src: "faltante" });
+        result(opId).warn.push("No había " + NAMES[cur] + " suficiente en caja: faltaron " + fmt(rem) + ".");
+      }
+      return pieces;
+    }
+
+    for (const op of ops) {
+      const R = rateOn(dayOf(op.t)) || R0;
+      const r = result(op.id);
+      r.day = dayOf(op.t);
+      try {
+        if (op.type === "aporte") {
+          const amt = +op.amt;
+          if (op.dir === "out") take(op.cur, amt, null, op.id);
+          else {
+            // Un saldo inicial de USDT/USDC se toma a costo 1 a 1 en USD, salvo que se indique otro costo.
+            const cost = op.costAmt > 0 && op.costCur ? { [key(op.costCur)]: +op.costAmt } : STABLE.has(op.cur) ? { USD: amt } : { [key(op.cur)]: amt };
+            addLot(op.cur, amt, cost, op.id, "Aporte", op.t, op.id, R);
+          }
+        } else if (op.type === "cambio") {
+          const g = +op.giveAmt, w = +op.getAmt;
+          if (!(g > 0) || !(w > 0)) throw new Error("montos");
+          const pieces = take(op.giveCur, g, op.pick, op.id);
+          const label = op.who ? op.who : "Cambio";
+          for (const p of pieces) {
+            const share = w * p.qty / g;
+            if (isSelf(p.cost, op.giveCur, p.qty) || key(op.giveCur) === key(op.getCur) || !HOME.has(op.getCur)) {
+              // Compra (o paso USDT↔USDC): el costo viaja con el nuevo lote.
+              addLot(op.getCur, share, p.cost, isSelf(p.cost, op.giveCur, p.qty) ? op.id : (p.origin || op.id), label, op.t, op.id, R);
+            } else {
+              // Venta de algo que tenía costo: aquí se realiza la ganancia.
+              const pr = closeProfit(share, op.getCur, p.cost, R);
+              if (pr) realize(op.id, p.origin, pr, R); else { r.missing = true; if (p.origin) result(p.origin).genMissing = true; }
+              addLot(op.getCur, share, { [key(op.getCur)]: share }, null, label, op.t, op.id, R);
+            }
+          }
+        } else if (op.type === "zelle") {
+          const amount = +op.amount, pct = +op.pct || 0, cpct = +op.cpct || 0, pays = op.pays || "USD";
+          const paid = amount / (1 + pct / 100), owed = amount * (1 - cpct / 100);
+          r.info.push({ paid, owed, pays });
+          const cost = {};
+          for (const p of take(pays, paid, op.pick, op.id)) {
+            if (isSelf(p.cost, pays, p.qty) || key(pays) === "USDT") addTo(cost, p.cost);
+            else {
+              const pr = closeProfit(p.qty, pays, p.cost, R);
+              if (pr) realize(op.id, p.origin, pr, R); else r.missing = true;
+              addTo(cost, { [key(pays)]: p.qty });
+            }
+          }
+          recv.push({ opId: op.id, owed, left: owed, cost, t: op.t, amount });
+        } else if (op.type === "pago") {
+          let rem = +op.amt;
+          const cur = op.cur || "USDT";
+          for (const z of recv) {
+            if (rem <= EPS) break;
+            if (z.left <= EPS) continue;
+            const part = Math.min(rem, z.left);
+            addLot(cur, part, scale(z.cost, part / z.owed), z.opId, "Zelle", op.t, op.id, R);
+            z.left = r6(z.left - part); rem = r6(rem - part);
+            r.info.push({ zelle: z.opId, part });
+          }
+          if (rem > EPS) {
+            addLot(cur, rem, { USDT: rem }, null, "Pago de más", op.t, op.id, R);
+            r.warn.push("El contacto pagó " + fmt(rem) + " " + cur + " más de lo que debía; se tomó a costo 1 a 1.");
+          }
+        }
+      } catch (e) { r.warn.push("Operación con datos incompletos."); }
+    }
+
+    // Pasar ganancias a USD con la tasa del día de cada operación.
+    for (const op of ops) {
+      const r = res[op.id], R = rateOn(r.day);
+      const u = toUSD(r.profit, R);
+      if (u == null) { r.missing = true; r.usd = 0; } else r.usd = u;
+      const g = toUSD(r.gen, R);
+      if (g == null) { r.genMissing = true; r.genUSD = 0; } else r.genUSD = g;
+    }
+    const balances = Object.fromEntries(CURS.map(c => [c, r6(lots[c].reduce((s, l) => s + l.qty, 0) - deficit[c])]));
+    const owed = recv.filter(z => z.left > EPS);
+    return { res, lots, deficit, balances, recv: owed, owedTotal: r6(owed.reduce((s, z) => s + z.left, 0)), rateOn, ops };
+  }
+  function fmt(v, d = 2) { return new Intl.NumberFormat("es", { maximumFractionDigits: d }).format(v); }
+
+  const api = { CURS, NAMES, STABLE, HOME, replay, rateTable, dayOf, fmt, key };
+  if (typeof module !== "undefined") module.exports = api; else root.Engine = api;
+})(typeof window !== "undefined" ? window : globalThis);
