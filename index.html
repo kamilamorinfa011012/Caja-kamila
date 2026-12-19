@@ -2,17 +2,18 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Caja del negocio</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#ffd84a">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101418">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--soft:light-dark(#5b6672,#a7b0ba);--line:light-dark(#e3e7eb,#262d35);--card:light-dark(#f4f6f8,#171d23);--y:#ffd84a;--onY:#101418;--good:light-dark(#0b7a4b,#5fd39a);--bad:light-dark(#b42318,#ff8a80);--acc:light-dark(#101418,#ffd84a);--onAcc:light-dark(#ffffff,#101418)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Roboto,sans-serif;overflow-x:clip;padding-bottom:96px}
+body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 h1,h2,h3{line-height:1.1;margin:0}h2{font-size:20px;font-weight:700}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -20,12 +21,20 @@ button{cursor:pointer}
 .wrap{max-width:720px;margin:0 auto;padding:0 16px}
 .muted{color:var(--soft)}.good{color:var(--good)}.bad{color:var(--bad)}
 .num{font-variant-numeric:tabular-nums}
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+:root{--ease-out:cubic-bezier(.23,1,.32,1);--ease-drawer:cubic-bezier(.32,.72,0,1)}
+button,a,label,[role=button]{touch-action:manipulation}
+button,.chip,nav,.seg,.qb small{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.qb,.save,.chip,.mini,.x,.box,nav button,.seg button{transition:transform 160ms var(--ease-out),background-color 160ms ease,opacity 160ms ease}
+.qb:active,.save:active:not(:disabled),.chip:active,.mini:active,.x:active,.box:active,nav button:active{transform:scale(.97)}
+.seg button:active{opacity:.7}
+.op{transition:background-color 120ms ease}.op:active{background:var(--card)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <style>
-header{padding:16px 0 8px}
+header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .top h1{font-size:22px;font-weight:800}
 .rates{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
@@ -128,12 +137,14 @@ header{padding:16px 0 8px}
 </main>
 
 <style>
-nav{position:fixed;inset:auto 0 0 0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav{position:fixed;inset:auto 0 0 0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px calc(8px + env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) calc(8px + env(safe-area-inset-left,0px));z-index:5}
 nav button{border:0;background:none;min-height:52px;border-radius:12px;font-size:13px;font-weight:700;color:var(--soft)}
 nav button.on{color:var(--ink);background:var(--card)}
-.sheet{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.sheet{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;align-items:flex-end;justify-content:center;z-index:10;transition:background-color 200ms ease}
 .sheet.on{display:flex}
-.pane{background:var(--bg);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom))}
+.pane{background:var(--bg);width:100%;max-width:720px;max-height:92dvh;overflow:auto;overscroll-behavior:contain;border-radius:22px 22px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom,0px));transition:transform 320ms var(--ease-drawer)}
+@starting-style{.sheet.on{background:rgb(0 0 0/0)}.sheet.on .pane{transform:translateY(100%)}}
+.sheet.out{background:rgb(0 0 0/0);transition-duration:180ms}.sheet.out .pane{transform:translateY(100%);transition:transform 200ms var(--ease-out)}
 .pane h2{font-size:22px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 .x{border:0;background:var(--card);border-radius:999px;width:44px;height:44px;font-size:20px}
 .f{display:grid;gap:4px;margin-bottom:12px}.f span{font-size:14px;font-weight:600;color:var(--soft)}

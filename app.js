@@ -192,10 +192,18 @@ let form = null;
 function openSheet(kind, preset = {}) {
   if (!S.canWrite && kind !== "tasas") return;
   form = { kind, ...preset };
+  clearTimeout(sheetTimer); $("sheet").classList.remove("out");
   $("sheet").classList.add("on");
   drawForm();
 }
-function closeSheet() { $("sheet").classList.remove("on"); form = null; }
+let sheetTimer = 0;
+function closeSheet() {
+  form = null;
+  const s = $("sheet"); if (!s.classList.contains("on")) return;
+  s.classList.add("out");
+  clearTimeout(sheetTimer);
+  sheetTimer = setTimeout(() => s.classList.remove("on", "out"), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200);
+}
 const head = t => `<h2>${t}<button class="x" data-close aria-label="Cerrar">×</button></h2>`;
 const when = v => { if (!form.tv0) form.tv0 = localInput(); return `<label class="f"><span>Fecha y hora</span><input type="datetime-local" id="fT" value="${esc(v || form.tv0)}"></label>`; };
 const curOpts = (sel, list = E.CURS) => list.map(c => `<option value="${c}" ${c === sel ? "selected" : ""}>${esc(N[c])}</option>`).join("");
