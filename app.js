@@ -395,13 +395,15 @@ async function saveRates() {
 async function readCaptures(files) {
   const out = $("capOut");
   form.caps = [];
+  out.innerHTML = '<p class="muted">Leyendo la captura…</p>';
+  if (!window.OCR || !window.Tesseract) { out.innerHTML = '<p class="bad">El lector no cargó. Abre la app con internet una vez y vuelve a intentarlo, o escribe el monto a mano.</p>'; return; }
   for (const f of files) {
     try {
       const r = await OCR.read(f, m => { out.innerHTML = `<p class="muted">${esc(m)} (${form.caps.length + 1} de ${files.length})</p>`; });
       const amount = r.kind === "zelle" ? r.amount : null;
       const t = whenOf(r.date, r.time);
       form.caps.push({ ok: amount != null, amount, conf: r.conf || "", t, dated: !!ymd(r.date), name: f.name });
-    } catch (e) { form.caps.push({ ok: false, amount: null, conf: "", t: Date.now(), name: f.name, err: "no se pudo leer" }); }
+    } catch (e) { form.caps.push({ ok: false, amount: null, conf: "", t: Date.now(), name: f.name, err: navigator.onLine ? "no se pudo leer" : "sin internet para descargar el lector" }); }
   }
   drawCaps();
 }

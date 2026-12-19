@@ -5,7 +5,9 @@
   async function getWorker(onStatus) {
     if (worker) return worker;
     onStatus?.("Preparando el lector (la primera vez tarda un poco)…");
-    worker = await Tesseract.createWorker(["eng", "spa"], 1, { workerPath: base + "worker.min.js", corePath: base, langPath: base.replace(/\/$/, ""), gzip: true, workerBlobURL: false });
+    const say = m => { const p = m && typeof m.progress === "number" ? Math.round(m.progress * 100) : null; if (m && /load/i.test(m.status || "") && p != null && p < 100) onStatus?.("Descargando el lector… " + p + " % (solo la primera vez)"); };
+    try { worker = await Tesseract.createWorker(["eng", "spa"], 1, { workerPath: base + "worker.min.js", corePath: base, langPath: base.replace(/\/$/, ""), gzip: true, workerBlobURL: false, logger: say }); }
+    catch (e) { worker = null; throw e; }
     return worker;
   }
   // Mejora la imagen: gris, más contraste, el texto claro más oscuro, y tamaño adecuado.
