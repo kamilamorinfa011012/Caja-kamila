@@ -231,6 +231,7 @@ function openSheet(kind, preset = {}) {
   form = { kind, ...preset };
   clearTimeout(sheetTimer); $("sheet").classList.remove("out");
   $("sheet").classList.add("on");
+  $("pane").classList.remove("hascaps");
   drawForm();
 }
 let sheetTimer = 0;
@@ -253,9 +254,9 @@ function drawForm() {
     p.innerHTML = head("Nuevo Zelle") +
       `<div class="cap"><b>Leer capturas</b><p class="muted" style="margin:4px 0 8px;font-size:14px">Elige una o varias capturas: leo el monto, la fecha y el número de confirmación. La imagen no se guarda.</p><input type="file" id="capIn" accept="image/*" multiple><div id="capOut"></div></div>` +
       `<label class="f"><span>Gestor</span><select id="fAg">${c.agents.map(a => `<option value="${esc(a.id)}" ${a.id === ag.id ? "selected" : ""}>${esc(a.name)} · ${fmt(a.pct)} % en ${a.pays}</option>`).join("")}</select></label>` +
-      `<div class="two"><label class="f"><span>Monto que llegó (USD)</span><input id="fAmt" inputmode="decimal" placeholder="104" value="${esc(form.amount ?? "")}"></label><label class="f"><span>% del gestor</span><input id="fPct" inputmode="decimal" value="${esc(form.pct ?? ag.pct)}"></label></div>` +
-      `<div class="two"><label class="f"><span>% del contacto</span><input id="fCp" inputmode="decimal" value="${esc(form.cpct ?? c.cpct)}"></label><label class="f"><span>N.º de confirmación</span><input id="fConf" value="${esc(form.conf ?? "")}" placeholder="opcional"></label></div>` +
-      when(form.tv) + `<div class="sum" id="fSum"></div><div class="err" id="fErr"></div><button class="save" id="fSave">Guardar Zelle</button>`;
+      `<div class="two"><label class="f manual"><span>Monto que llegó (USD)</span><input id="fAmt" inputmode="decimal" placeholder="104" value="${esc(form.amount ?? "")}"></label><label class="f"><span>% del gestor</span><input id="fPct" inputmode="decimal" value="${esc(form.pct ?? ag.pct)}"></label></div>` +
+      `<div class="two"><label class="f"><span>% del contacto</span><input id="fCp" inputmode="decimal" value="${esc(form.cpct ?? c.cpct)}"></label><label class="f manual"><span>N.º de confirmación</span><input id="fConf" value="${esc(form.conf ?? "")}" placeholder="opcional"></label></div>` +
+      `<div class="manual">` + when(form.tv) + `<div class="sum" id="fSum"></div></div><div class="err" id="fErr"></div><button class="save manual" id="fSave">Guardar Zelle</button><div id="capEnd"></div>`;
   } else if (k === "clasica") {
     p.innerHTML = head("Recoger Clásica") +
       `<p class="muted" style="margin:0 0 12px;font-size:14px">Recibes Clásica y pagas USD con el porcentaje dividiendo: 100 al 7 % → pagas 93,46. La ganancia aparece cuando cambies esa Clásica por USD (directo o pasando por USDT).</p>` +
@@ -426,7 +427,9 @@ function drawCaps() {
   // Sin confirmación no se puede saber si ya se anotó: aviso si hay otro Zelle del mismo monto ese día.
   const maybe = c => !c.conf && (S.ops.some(o => o.type === "zelle" && +o.amount === parseNum(c.amount) && localDay(o.t) === localDay(c.t)) || caps.filter(x => x !== c && parseNum(x.amount) === parseNum(c.amount) && localDay(x.t) === localDay(c.t)).length > 0);
   out.innerHTML = caps.map((c, i) => `<div class="caprow"><label class="f" style="margin:0"><span>${esc(c.err ? c.name + ": " + c.err : c.ok ? "Monto" : "Revisa el monto")}</span><input data-cap="${i}" data-k="amount" inputmode="decimal" value="${c.amount ?? ""}"></label><label class="f" style="margin:0"><span>${dup(c) ? '<span class="bad">Confirmación repetida</span>' : maybe(c) ? '<span class="bad">¿Repetido? mismo monto y día</span>' : "Confirmación"}</span><input data-cap="${i}" data-k="conf" value="${esc(c.conf)}"></label><button class="x" data-capdel="${i}" aria-label="Quitar captura">×</button></div><p class="muted" style="font-size:13px;margin:2px 0 0">${esc(c.dated ? dayLabel(localDay(c.t)) : "Sin fecha en la captura: se pone hoy")}</p>`).join("") +
-    (caps.length ? `<p class="muted" style="font-size:13px;margin:8px 0">Se guardan con el gestor y los % de abajo.</p><button class="save" id="capSave">Guardar ${caps.length} Zelle</button>` : "");
+    (caps.length ? `<p class="muted" style="font-size:13px;margin:8px 0 0">Revisa el monto. Elige el gestor abajo y toca Guardar.</p>` : "");
+  $("pane").classList.toggle("hascaps", caps.length > 0);
+  $("capEnd").innerHTML = caps.length ? `<button class="save" id="capSave">Guardar ${caps.length === 1 ? "Zelle" : caps.length + " Zelle"}</button>` : "";
 }
 async function saveCaps() {
   const caps = form.caps || [], base = readForm();
