@@ -60,6 +60,8 @@
     const lots = Object.fromEntries(CURS.map(c => [c, []]));
     const deficit = Object.fromEntries(CURS.map(c => [c, 0]));
     const recv = [];
+    const payables = [];
+    const attr = [];
     const res = {};
     const R0 = { CUP: 1 };
     let seq = 0;
@@ -69,6 +71,7 @@
     function realize(at, origin, profit, R) {
       const a = result(at);
       addTo(a.profit, profit);
+      attr.push({ at, origin: origin || at, profit });
       if (origin && origin !== at) { const o = result(origin); addTo(o.gen, profit); }
     }
     // Cerrar una porción: recibir `qty` de `cur` a cambio de algo que costó `cost`.
@@ -100,7 +103,8 @@
       const order = [];
       for (const k of pick || []) { const l = lots[cur].find(x => x.id === k); if (l && !order.includes(l)) order.push(l); }
       // Automático: primero lo comprado (lotes con costo), del más antiguo al más nuevo; el dinero propio al final.
-      for (const l of lots[cur]) if (!order.includes(l) && !isSelf(l.cost, cur, l.qty)) order.push(l);
+      // El saldo que pusiste tú (aportes y conteo) también va al final, aunque tenga costo en otra moneda.
+      for (const l of lots[cur]) if (!order.includes(l) && !isSelf(l.cost, cur, l.qty) && l.src !== "Aporte") order.push(l);
       for (const l of lots[cur]) if (!order.includes(l)) order.push(l);
       for (const l of order) {
         if (rem <= EPS) break;
@@ -150,9 +154,13 @@
         } else if (op.type === "zelle") {
           const amount = +op.amount, pct = +op.pct || 0, cpct = +op.cpct || 0, pays = op.pays || "USD";
           const paid = amount / (1 + pct / 100), owed = amount * (1 - cpct / 100);
-          r.info.push({ paid, owed, pays });
+          r.info.push({ paid, owed, pays, later: !!op.later });
           const cost = {};
-          for (const p of take(pays, paid, op.pick, op.id)) {
+          if (op.later) {
+            // Al gestor se le paga después: queda la deuda y el costo es lo que se le debe.
+            addTo(cost, { [key(pays)]: paid });
+            payables.push({ opId: op.id, agentId: op.agentId || "", name: op.agentName || "", pays, owed: paid, left: paid, t: op.t, amount });
+          } else for (const p of take(pays, paid, op.pick, op.id)) {
             if (isSelf(p.cost, pays, p.qty) || key(pays) === "USDT") addTo(cost, p.cost);
             else {
               const pr = closeProfit(p.qty, pays, p.cost, R);
@@ -161,6 +169,21 @@
             }
           }
           recv.push({ opId: op.id, owed, left: owed, cost, t: op.t, amount });
+        } else if (op.type === "pagogestor") {
+          const amt = +op.amt, cur = op.cur || "USD";
+          if (!(amt > 0)) throw new Error("monto");
+          for (const p of take(cur, amt, op.pick, op.id)) {
+            if (!isSelf(p.cost, cur, p.qty) && key(cur) !== "USDT") { const pr = closeProfit(p.qty, cur, p.cost, R); if (pr) realize(op.id, p.origin, pr, R); else r.missing = true; }
+          }
+          let rem = amt;
+          for (const d of payables) {
+            if (rem <= EPS) break;
+            if (d.left <= EPS || (op.agentId && d.agentId !== op.agentId)) continue;
+            const part = Math.min(rem, d.left);
+            d.left = r6(d.left - part); rem = r6(rem - part);
+            r.info.push({ zelle: d.opId, part });
+          }
+          if (rem > EPS) r.warn.push("Le pagaste " + fmt(rem) + " " + cur + " más de lo que se le debía.");
         } else if (op.type === "pago") {
           let rem = +op.amt;
           const cur = op.cur || "USDT";
@@ -188,9 +211,11 @@
       const g = toUSD(r.gen, R);
       if (g == null) { r.genMissing = true; r.genUSD = 0; } else r.genUSD = g;
     }
+    for (const a of attr) { a.day = res[a.at]?.day; a.usd = toUSD(a.profit, rateOn(a.day)); }
+    const owe = payables.filter(d => d.left > EPS);
     const balances = Object.fromEntries(CURS.map(c => [c, r6(lots[c].reduce((s, l) => s + l.qty, 0) - deficit[c])]));
     const owed = recv.filter(z => z.left > EPS);
-    return { res, lots, deficit, balances, recv: owed, owedTotal: r6(owed.reduce((s, z) => s + z.left, 0)), rateOn, ops };
+    return { res, lots, deficit, balances, recv: owed, owedTotal: r6(owed.reduce((s, z) => s + z.left, 0)), payables: owe, attr, rateOn, ops };
   }
   function fmt(v, d = 2) { return new Intl.NumberFormat("es", { maximumFractionDigits: d }).format(v); }
 

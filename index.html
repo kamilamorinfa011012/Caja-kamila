@@ -87,7 +87,7 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
       <button class="qb" data-new="clasica"><span class="qi tone-violet"><i data-ic="card"></i></span>+ Clásica<small>Recoger Clásica pagando USD</small></button>
       <button class="qb" data-new="aporte"><span class="qi tone-green"><i data-ic="plusMinus"></i></span>+ Entrada o salida<small>Saldo inicial, retiro</small></button>
     </div>
-    <div class="sec"><h2>Hoy</h2><button class="mini" data-go="historial">Ver historial</button></div>
+    <div class="sec"><h2>Hoy</h2><span style="display:flex;gap:6px"><button class="mini" data-new="cierre">Cierre del día</button><button class="mini" data-go="historial">Historial</button></span></div>
     <div class="list" id="todayList"></div>
   </section>
 
@@ -102,8 +102,10 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
     </style>
     <h2 style="margin-top:8px">Cajas</h2>
     <div class="total" id="total"></div>
+    <button class="chip block" data-new="conteo" style="width:100%;margin-bottom:6px">Cuadrar con el dinero real</button>
     <div id="boxes"></div>
-    <div class="sec"><h2>Te debe tu contacto</h2><b class="num" id="owedTot"></b></div>
+    <div id="payWrap"><div class="sec" style="margin-top:20px"><h2>Debes a tus gestores</h2></div><div class="list" id="payList"></div></div>
+    <div class="sec" style="margin-top:20px"><h2>Te debe tu contacto</h2><b class="num" id="owedTot"></b></div>
     <div class="list" id="owedList"></div>
     <div class="sec" style="margin-top:20px"><h2 id="lotsTitle">Lotes</h2></div>
     <p class="muted" style="margin:0 0 4px;font-size:14px">Cada lote guarda lo que te costó. Al vender eliges de cuál sale.</p>
@@ -116,6 +118,7 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
     <div class="filters" id="fType"></div>
     <div class="filters" id="fRange"></div>
     <div class="filters" id="fPeople"></div>
+    <div id="resumen"></div>
     <div id="histList"></div>
   </section>
 
@@ -134,8 +137,9 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
     <div class="card"><h3>Tasas</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Las pones tú cada día, mirando elTOQUE. La de CUP por transferencia sale sola de tus cambios.</p>
       <button class="chip" data-new="tasas">Ver o editar las tasas de hoy</button></div>
     <div class="card"><h3>Copia de seguridad</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Todo se guarda solo en este teléfono. Descarga una copia a menudo y guárdala en otro lugar (Telegram, correo, la computadora). Con "Cargar copia" la pasas a otro teléfono o recuperas tus datos.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="chip" id="dlBackup">Descargar copia</button><label class="chip" style="display:inline-flex;align-items:center;cursor:pointer">Cargar copia<input type="file" id="upBackup" accept=".json,application/json,text/plain" hidden></label><button class="chip" id="copyAll">Copiar como texto</button></div>
-      <p id="copyMsg" class="muted" style="font-size:14px;margin:8px 0 0"></p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="chip" id="shareBackup" style="background:var(--acc);color:var(--onAcc);border-color:var(--acc)">Enviar copia</button><button class="chip" id="dlBackup">Descargar copia</button><label class="chip" style="display:inline-flex;align-items:center;cursor:pointer">Cargar copia<input type="file" id="upBackup" accept=".json,application/json,text/plain" hidden></label><button class="chip" id="copyAll">Copiar como texto</button></div>
+      <p id="copyMsg" class="muted" style="font-size:14px;margin:8px 0 0"></p><p id="lastBk" class="muted" style="font-size:13px;margin:6px 0 0"></p></div>
+    <div class="card"><h3>Bloqueo con PIN</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Pide un PIN al abrir la app y al volver a ella después de un minuto. Evita que otra persona vea tus cuentas si coge tu teléfono.</p><div id="pinBox"></div></div>
   </section>
 </main>
 
@@ -162,6 +166,17 @@ input,select{width:100%;min-height:48px;border:1px solid var(--line);border-radi
 .err{color:var(--bad);font-size:14px;min-height:20px;margin:6px 0}
 .cap{border:1px dashed var(--line);border-radius:14px;padding:12px;margin-bottom:14px}
 .pane.hascaps .manual{display:none}
+.block{display:block}
+.lock{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:24px calc(24px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(24px + env(safe-area-inset-left,0px))}
+.lock[hidden]{display:none}
+.lockin{width:100%;max-width:320px;display:grid;gap:12px;justify-items:center;text-align:center}
+.lockin input{text-align:center;font-size:24px;letter-spacing:.4em}
+.rep{background:var(--card);border-radius:16px;padding:14px;margin:8px 0 14px}
+.rep h3{font-size:15px;margin:0 0 8px}.rep h3+h3{margin-top:14px}
+.rrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:4px 0;font-size:15px}
+.rbar{grid-column:1/-1;height:6px;border-radius:99px;background:var(--line);overflow:hidden}.rbar i{display:block;height:100%;border-radius:99px;background:var(--good)}.rbar.neg i{background:var(--bad)}
+.lines{display:grid;gap:6px;font-size:15px}.lines div{display:flex;justify-content:space-between;gap:10px}
+
 .caprow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;margin-top:8px;align-items:center}
 
 /* íconos y saldos */
@@ -197,6 +212,7 @@ nav button .ic{width:22px;height:22px}
 <nav id="nav">
   <button class="on" data-go="inicio"><i data-ic="home"></i>Inicio</button><button data-go="cajas"><i data-ic="wallet"></i>Cajas</button><button data-go="historial"><i data-ic="clock"></i>Historial</button><button data-go="ajustes"><i data-ic="sliders"></i>Ajustes</button>
 </nav>
+<div class="lock" id="lock" hidden><div class="lockin"><img src="icon-192.png" alt="" width="64" height="64" style="border-radius:16px"><h2>Caja del negocio</h2><p class="muted" id="lockMsg">Escribe tu PIN</p><input id="lockPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN"><button class="save" id="lockGo">Entrar</button><button class="mini" id="lockForgot" style="margin-top:14px">Olvidé el PIN</button><p class="muted" id="lockHelp" style="font-size:13px"></p></div></div>
 <div class="sheet" id="sheet"><div class="pane" id="pane" role="dialog" aria-modal="true"></div></div>
 
 <script src="localdb.js"></script>
