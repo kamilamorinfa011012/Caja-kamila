@@ -1,5 +1,5 @@
 // Guarda la app en el teléfono para que funcione sin internet.
-const V = "caja-v5";
+const V = "caja-v6";
 const FILES = ["./", "index.html", "app.js", "engine.js", "localdb.js", "ocr.js", "ocrparse.js", "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "tesseract.min.js", "worker.min.js", "tesseract-core-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js", "eng.traineddata.gz", "spa.traineddata.gz"];
 self.addEventListener("install", e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

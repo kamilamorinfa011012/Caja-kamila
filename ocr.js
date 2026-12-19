@@ -6,8 +6,13 @@
     if (worker) return worker;
     onStatus?.("Preparando el lector (la primera vez tarda un poco)…");
     const say = m => { const p = m && typeof m.progress === "number" ? Math.round(m.progress * 100) : null; if (m && /load/i.test(m.status || "") && p != null && p < 100) onStatus?.("Descargando el lector… " + p + " % (solo la primera vez)"); };
-    try { worker = await Tesseract.createWorker(["eng", "spa"], 1, { workerPath: base + "worker.min.js", corePath: base, langPath: base.replace(/\/$/, ""), gzip: true, workerBlobURL: false, logger: say }); }
-    catch (e) { worker = null; throw e; }
+    const opts = { workerPath: base + "worker.min.js", corePath: base, workerBlobURL: false, logger: say };
+    try { worker = await Tesseract.createWorker(["eng", "spa"], 1, { ...opts, langPath: base.replace(/\/$/, ""), gzip: true }); }
+    catch (e1) {
+      // Si los idiomas comprimidos fallan, prueba con los sin comprimir.
+      try { worker = await Tesseract.createWorker(["eng", "spa"], 1, { ...opts, langPath: base + "raw", gzip: false }); }
+      catch (e2) { worker = null; throw new Error(String(e2?.message || e2 || e1?.message || e1).slice(0, 120)); }
+    }
     return worker;
   }
   // Mejora la imagen: gris, más contraste, el texto claro más oscuro, y tamaño adecuado.
@@ -38,7 +43,8 @@
       if (!r.amount) { await w.setParameters({ tessedit_pageseg_mode: "11" }); fill(r, OcrParse.parse((await w.recognize(file)).data.text)); }
       return r;
     };
-    const p = busy.then(run, run); busy = p.catch(() => {}); return p;
+    const safe = async () => { try { return await run(); } catch (e) { try { await worker?.terminate(); } catch {} worker = null; throw e; } };
+    const p = busy.then(safe, safe); busy = p.catch(() => {}); return p;
   }
   root.OCR = { read };
 })(window);

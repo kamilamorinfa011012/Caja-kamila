@@ -403,7 +403,7 @@ async function readCaptures(files) {
       const amount = r.kind === "zelle" ? r.amount : null;
       const t = whenOf(r.date, r.time);
       form.caps.push({ ok: amount != null, amount, conf: r.conf || "", t, dated: !!ymd(r.date), name: f.name });
-    } catch (e) { form.caps.push({ ok: false, amount: null, conf: "", t: Date.now(), name: f.name, err: navigator.onLine ? "no se pudo leer" : "sin internet para descargar el lector" }); }
+    } catch (e) { form.caps.push({ ok: false, amount: null, conf: "", t: Date.now(), name: f.name, err: navigator.onLine ? "no se pudo leer (" + String(e?.message || e || "error").slice(0, 80) + ")" : "sin internet para descargar el lector" }); }
   }
   drawCaps();
 }
