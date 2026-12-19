@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>Caja del negocio</title>
+<title>Business Manager</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101418">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f5f9">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b1220">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--soft:light-dark(#5b6672,#a7b0ba);--line:light-dark(#e3e7eb,#262d35);--card:light-dark(#f4f6f8,#171d23);--y:#ffd84a;--onY:#101418;--good:light-dark(#0b7a4b,#5fd39a);--bad:light-dark(#b42318,#ff8a80);--acc:light-dark(#101418,#ffd84a);--onAcc:light-dark(#ffffff,#101418)}
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f9,#0b1220);--ink:light-dark(#0d1b33,#e8edf5);--soft:light-dark(#5a6780,#9aa8bd);--line:light-dark(#dfe4ec,#24314a);--card:light-dark(#ffffff,#131c2e);--y:light-dark(#0f2a52,#1a3566);--onY:#ffffff;--good:light-dark(#0a7a4a,#4fd197);--bad:light-dark(#b42318,#ff8a80);--acc:light-dark(#0f2a52,#6b9bff);--onAcc:light-dark(#ffffff,#0b1220);--shadow:0 1px 2px light-dark(rgb(13 27 51/.07),transparent),0 0 0 1px light-dark(rgb(13 27 51/.04),transparent)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
@@ -38,13 +38,13 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .top h1{font-size:22px;font-weight:800}
 .rates{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
-.rate{flex:none;border:1px solid var(--line);border-radius:12px;padding:6px 10px;font-size:13px;background:var(--bg)}
+.rate{flex:none;border:0;border-radius:12px;padding:6px 10px;font-size:13px;background:var(--card);box-shadow:var(--shadow)}
 .rate b{display:block;font-size:15px}
 .chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px;font-size:14px;font-weight:600}
 .status{font-size:13px;margin:4px 0 0}
 </style>
 <header class="wrap">
-  <div class="top"><h1>Caja del negocio</h1><span id="who" class="muted" style="font-size:13px"></span></div>
+  <div class="top"><h1 class="brand"><img src="icon-192.png" alt="" width="30" height="30">Business Manager</h1><span id="who" class="muted" style="font-size:13px"></span></div>
   <div class="rates" id="rates"><span class="rate muted">Cargando tasas…</span></div>
   <p class="status muted" id="status">Conectando…</p>
 </header>
@@ -179,6 +179,17 @@ input,select{width:100%;min-height:48px;border:1px solid var(--line);border-radi
 
 .caprow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;margin-top:8px;align-items:center}
 
+
+/* tema Business Manager */
+.brand{display:flex;align-items:center;gap:10px;letter-spacing:-.01em}.brand img{border-radius:8px;flex:none}
+.qb,.alert,.card,.total,.rep,.sal,.empty,.box,.chip{box-shadow:var(--shadow)}
+.alert,.chip{border-color:transparent}
+.hero{background:var(--y);color:var(--onY)}.hero .row{opacity:.92}
+.qb.main{background:var(--acc);color:var(--onAcc)}
+nav{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+nav button.on{color:var(--acc);background:var(--card);box-shadow:var(--shadow)}
+.chip.on{background:var(--acc)!important;color:var(--onAcc)!important}
+.save{background:var(--acc);color:var(--onAcc)}
 /* íconos y saldos */
 .tone-amber{--c:light-dark(#b45309,#fbbf24)}.tone-orange{--c:light-dark(#c2410c,#fb923c)}.tone-green{--c:light-dark(#15803d,#4ade80)}.tone-blue{--c:light-dark(#1d4ed8,#93c5fd)}.tone-teal{--c:light-dark(#0f766e,#5eead4)}.tone-sky{--c:light-dark(#0369a1,#7dd3fc)}.tone-violet{--c:light-dark(#6d28d9,#c4b5fd)}.tone-red{--c:light-dark(#b42318,#ff8a80)}
 .ic{width:22px;height:22px;flex:none;display:block}
@@ -212,7 +223,7 @@ nav button .ic{width:22px;height:22px}
 <nav id="nav">
   <button class="on" data-go="inicio"><i data-ic="home"></i>Inicio</button><button data-go="cajas"><i data-ic="wallet"></i>Cajas</button><button data-go="historial"><i data-ic="clock"></i>Historial</button><button data-go="ajustes"><i data-ic="sliders"></i>Ajustes</button>
 </nav>
-<div class="lock" id="lock" hidden><div class="lockin"><img src="icon-192.png" alt="" width="64" height="64" style="border-radius:16px"><h2>Caja del negocio</h2><p class="muted" id="lockMsg">Escribe tu PIN</p><input id="lockPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN"><button class="save" id="lockGo">Entrar</button><button class="mini" id="lockForgot" style="margin-top:14px">Olvidé el PIN</button><p class="muted" id="lockHelp" style="font-size:13px"></p></div></div>
+<div class="lock" id="lock" hidden><div class="lockin"><img src="icon-192.png" alt="" width="64" height="64" style="border-radius:16px"><h2>Business Manager</h2><p class="muted" id="lockMsg">Escribe tu PIN</p><input id="lockPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN"><button class="save" id="lockGo">Entrar</button><button class="mini" id="lockForgot" style="margin-top:14px">Olvidé el PIN</button><p class="muted" id="lockHelp" style="font-size:13px"></p></div></div>
 <div class="sheet" id="sheet"><div class="pane" id="pane" role="dialog" aria-modal="true"></div></div>
 
 <script src="localdb.js"></script>
