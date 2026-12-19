@@ -130,6 +130,7 @@ const ICP = {
   sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   stack: '<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5M5 11.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
 };
+const gName = n => (n || "Gestor").replace(/^Agente\b/, "Gestor");
 const ico = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICP[n] || ""}</svg>`;
 const CM = { CUP: ["cash", "amber"], CUPT: ["phone", "orange"], USD: ["cash", "green"], EUR: ["euro", "blue"], USDT: ["coinT", "teal"], USDC: ["coinC", "sky"], CLA: ["card", "violet"] };
 const tile = (c, sm) => `<span class="tile ${sm ? "sm" : ""} tone-${CM[c][1]}">${ico(CM[c][0])}</span>`;
@@ -162,7 +163,7 @@ function opTitle(op) {
 }
 function opMeta(op, r) {
   const bits = [timeLabel(op.t)];
-  if (op.type === "zelle") { const i = r.info[0]; bits.push(esc(op.agentName || "Agente") + " " + fmt(+op.pct) + " %"); if (i) bits.push("pagaste " + money(i.paid, i.pays)); const z = S.calc.recv.find(x => x.opId === op.id); bits.push(z ? "falta cobrar " + money(z.left, "USDT") : "cobrado"); if (op.conf) bits.push("conf. " + esc(op.conf)); }
+  if (op.type === "zelle") { const i = r.info[0]; bits.push(esc(gName(op.agentName)) + " " + fmt(+op.pct) + " %"); if (i) bits.push("pagaste " + money(i.paid, i.pays)); const z = S.calc.recv.find(x => x.opId === op.id); bits.push(z ? "falta cobrar " + money(z.left, "USDT") : "cobrado"); if (op.conf) bits.push("conf. " + esc(op.conf)); }
   if (op.type === "cambio") { const rate = +op.giveAmt / +op.getAmt >= 1 ? fmt(+op.giveAmt / +op.getAmt, 4) + " " + SHORT[op.giveCur] + " por " + SHORT[op.getCur] : fmt(+op.getAmt / +op.giveAmt, 4) + " " + SHORT[op.getCur] + " por " + SHORT[op.giveCur]; bits.push(rate); if (op.who) bits.push(esc(op.who)); }
   if (op.type === "pago") bits.push(r.info.filter(i => i.zelle).length + " Zelle cubiertos");
   if (op.note) bits.push(esc(op.note));
@@ -190,7 +191,7 @@ function renderBoxes() {
   const box = c => { const u = c === "USD" ? null : toUSD(c, b[c]), z = Math.abs(b[c]) < 0.005; return `<button class="box tone-${CM[c][1]} ${S.box === c ? "sel" : ""} ${z ? "zero" : ""}" data-box="${c}">${tile(c)}<div><div class="n">${esc(N[c])}</div><div class="v num ${b[c] < 0 ? "bad" : ""}">${fmt(b[c], 2)}<small>${esc(c === "CUPT" ? "CUP" : c === "CLA" ? "" : c)}</small></div>${!z && u != null ? `<div class="eq num">≈ ${usd(u)}</div>` : ""}</div></button>`; };
   $("boxes").innerHTML = GROUPS.map(([g, cs]) => `<div class="grp">${g}</div><div class="boxes">${cs.map(box).join("")}</div>`).join("");
   $("owedTot").textContent = money(S.calc.owedTotal, "USDT");
-  $("owedList").innerHTML = S.calc.recv.length ? S.calc.recv.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; return `<div class="lot"><div>Zelle ${money(z.amount, "USD")}<div class="m">${esc(dayLabel(localDay(z.t)))} · ${esc(op.agentName || "")}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") : '<div class="empty">No te debe nada.</div>';
+  $("owedList").innerHTML = S.calc.recv.length ? S.calc.recv.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; return `<div class="lot"><div>Zelle ${money(z.amount, "USD")}<div class="m">${esc(dayLabel(localDay(z.t)))} · ${esc(gName(op.agentName))}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") : '<div class="empty">No te debe nada.</div>';
   $("lotsTitle").textContent = "Lotes de " + N[S.box];
   const lots = S.calc.lots[S.box] || [];
   $("lotsList").innerHTML = lots.length ? lots.map(l => `<div class="lot"><div>${money(l.qty, SHORT[S.box])}<div class="m">${esc(lotSrc(l))} · ${esc(dayLabel(localDay(l.t)))}</div></div><div class="num" style="text-align:end">${esc(costLabel(l))}</div></div>`).join("") : '<div class="empty">Sin lotes en esta caja.</div>';
@@ -217,7 +218,7 @@ function renderSettings() {
   const c = cfg();
   const box = $("agents");
   if (document.activeElement && box.contains(document.activeElement)) return;
-  box.innerHTML = c.agents.length ? c.agents.map((a, i) => `<div class="agent"><label class="f nm" style="margin:0"><span>Nombre</span><input data-ag="${i}" data-k="name" value="${esc(a.name)}"></label><label class="f" style="margin:0"><span>%</span><input data-ag="${i}" data-k="pct" inputmode="decimal" value="${esc(fmt(+a.pct || 0, 2))}"></label><label class="f" style="margin:0"><span>Le pagas en</span><select data-ag="${i}" data-k="pays"><option ${a.pays === "USD" ? "selected" : ""}>USD</option><option ${a.pays === "USDT" ? "selected" : ""}>USDT</option><option ${a.pays === "USDC" ? "selected" : ""}>USDC</option></select></label><button class="x" data-delag="${i}" aria-label="Quitar ${esc(a.name)}">×</button></div>`).join("") : '<p class="muted">Todavía no hay agentes.</p>';
+  box.innerHTML = c.agents.length ? c.agents.map((a, i) => `<div class="agent"><label class="f nm" style="margin:0"><span>Nombre</span><input data-ag="${i}" data-k="name" value="${esc(a.name)}"></label><label class="f" style="margin:0"><span>%</span><input data-ag="${i}" data-k="pct" inputmode="decimal" value="${esc(fmt(+a.pct || 0, 2))}"></label><label class="f" style="margin:0"><span>Le pagas en</span><select data-ag="${i}" data-k="pays"><option ${a.pays === "USD" ? "selected" : ""}>USD</option><option ${a.pays === "USDT" ? "selected" : ""}>USDT</option><option ${a.pays === "USDC" ? "selected" : ""}>USDC</option></select></label><button class="x" data-delag="${i}" aria-label="Quitar ${esc(a.name)}">×</button></div>`).join("") : '<p class="muted">Todavía no hay gestores.</p>';
   if (document.activeElement !== $("cpct")) $("cpct").value = fmt(c.cpct, 2);
   if (document.activeElement !== $("clapct")) $("clapct").value = fmt(c.claPct ?? 7, 2);
 }
@@ -247,12 +248,12 @@ const curOpts = (sel, list = E.CURS) => list.map(c => `<option value="${c}" ${c 
 function drawForm() {
   const p = $("pane"), k = form.kind, c = cfg();
   if (k === "zelle") {
-    const ag = c.agents.find(a => a.id === form.agent) || c.agents[0] || { id: "", name: "Agente", pct: 4, pays: "USD" };
+    const ag = c.agents.find(a => a.id === form.agent) || c.agents[0] || { id: "", name: "Gestor", pct: 4, pays: "USD" };
     form.agent = ag.id;
     p.innerHTML = head("Nuevo Zelle") +
       `<div class="cap"><b>Leer capturas</b><p class="muted" style="margin:4px 0 8px;font-size:14px">Elige una o varias capturas: leo el monto, la fecha y el número de confirmación. La imagen no se guarda.</p><input type="file" id="capIn" accept="image/*" multiple><div id="capOut"></div></div>` +
-      `<label class="f"><span>Agente</span><select id="fAg">${c.agents.map(a => `<option value="${esc(a.id)}" ${a.id === ag.id ? "selected" : ""}>${esc(a.name)} · ${fmt(a.pct)} % en ${a.pays}</option>`).join("")}</select></label>` +
-      `<div class="two"><label class="f"><span>Monto que llegó (USD)</span><input id="fAmt" inputmode="decimal" placeholder="104" value="${esc(form.amount ?? "")}"></label><label class="f"><span>% del agente</span><input id="fPct" inputmode="decimal" value="${esc(form.pct ?? ag.pct)}"></label></div>` +
+      `<label class="f"><span>Gestor</span><select id="fAg">${c.agents.map(a => `<option value="${esc(a.id)}" ${a.id === ag.id ? "selected" : ""}>${esc(a.name)} · ${fmt(a.pct)} % en ${a.pays}</option>`).join("")}</select></label>` +
+      `<div class="two"><label class="f"><span>Monto que llegó (USD)</span><input id="fAmt" inputmode="decimal" placeholder="104" value="${esc(form.amount ?? "")}"></label><label class="f"><span>% del gestor</span><input id="fPct" inputmode="decimal" value="${esc(form.pct ?? ag.pct)}"></label></div>` +
       `<div class="two"><label class="f"><span>% del contacto</span><input id="fCp" inputmode="decimal" value="${esc(form.cpct ?? c.cpct)}"></label><label class="f"><span>N.º de confirmación</span><input id="fConf" value="${esc(form.conf ?? "")}" placeholder="opcional"></label></div>` +
       when(form.tv) + `<div class="sum" id="fSum"></div><div class="err" id="fErr"></div><button class="save" id="fSave">Guardar Zelle</button>`;
   } else if (k === "clasica") {
@@ -310,7 +311,7 @@ function readForm() {
   const k = form.kind, c = cfg(), tv = v("fT"), t = tv && tv !== form.tv0 ? new Date(tv).getTime() : Date.now();
   form.tv = tv;
   if (k === "zelle") {
-    const ag = c.agents.find(a => a.id === v("fAg")) || { name: "Agente", pays: "USD" };
+    const ag = c.agents.find(a => a.id === v("fAg")) || { name: "Gestor", pays: "USD" };
     if (form.agent !== ag.id) { form.agent = ag.id; $("fPct").value = fmt(ag.pct, 2); }
     Object.assign(form, { amount: v("fAmt"), pct: v("fPct"), cpct: v("fCp"), conf: v("fConf") });
     return { type: "zelle", t, agentId: ag.id, agentName: ag.name, pays: ag.pays || "USD", amount: parseNum(form.amount), pct: parseNum(form.pct), cpct: parseNum(form.cpct), conf: (form.conf || "").trim() };
@@ -355,7 +356,7 @@ function calcForm() {
   if (err) { sum.innerHTML = `<span class="muted">${esc(err)}</span>`; return; }
   const test = { ...op, id: "~preview", created: Date.now() + 1e9 }, calc = E.replay([...S.ops, test], S.rates, cfg()), r = calc.res[test.id];
   let h = "";
-  if (op.type === "zelle") { const i = r.info[0]; h = `Pagas al agente<b class="num">${money(i.paid, i.pays)}</b>Tu contacto te debe<b class="num">${money(i.owed, "USDT")}</b><span class="muted">La ganancia aparece cuando vendas ese USDT.</span>`; }
+  if (op.type === "zelle") { const i = r.info[0]; h = `Pagas al gestor<b class="num">${money(i.paid, i.pays)}</b>Tu contacto te debe<b class="num">${money(i.owed, "USDT")}</b><span class="muted">La ganancia aparece cuando vendas ese USDT.</span>`; }
   if (op.type === "pago") { h = `Cubre ${r.info.filter(i => i.zelle).length} Zelle · queda debiendo<b class="num">${money(calc.owedTotal, "USDT")}</b>`; }
   if (op.kind === "clasica") { sum.innerHTML = `Pagas<b class="num">${money(op.giveAmt, "USD")}</b><span class="muted">La ganancia aparece al cambiar esta Clásica por USD.</span>` + r.warn.map(w => `<span class="bad">${esc(w)}</span>`).join(""); return; }
   if (op.type === "cambio") {
@@ -423,7 +424,7 @@ function drawCaps() {
   // Sin confirmación no se puede saber si ya se anotó: aviso si hay otro Zelle del mismo monto ese día.
   const maybe = c => !c.conf && (S.ops.some(o => o.type === "zelle" && +o.amount === parseNum(c.amount) && localDay(o.t) === localDay(c.t)) || caps.filter(x => x !== c && parseNum(x.amount) === parseNum(c.amount) && localDay(x.t) === localDay(c.t)).length > 0);
   out.innerHTML = caps.map((c, i) => `<div class="caprow"><label class="f" style="margin:0"><span>${esc(c.err ? c.name + ": " + c.err : c.ok ? "Monto" : "Revisa el monto")}</span><input data-cap="${i}" data-k="amount" inputmode="decimal" value="${c.amount ?? ""}"></label><label class="f" style="margin:0"><span>${dup(c) ? '<span class="bad">Confirmación repetida</span>' : maybe(c) ? '<span class="bad">¿Repetido? mismo monto y día</span>' : "Confirmación"}</span><input data-cap="${i}" data-k="conf" value="${esc(c.conf)}"></label><button class="x" data-capdel="${i}" aria-label="Quitar captura">×</button></div><p class="muted" style="font-size:13px;margin:2px 0 0">${esc(c.dated ? dayLabel(localDay(c.t)) : "Sin fecha en la captura: se pone hoy")}</p>`).join("") +
-    (caps.length ? `<p class="muted" style="font-size:13px;margin:8px 0">Se guardan con el agente y los % de abajo.</p><button class="save" id="capSave">Guardar ${caps.length} Zelle</button>` : "");
+    (caps.length ? `<p class="muted" style="font-size:13px;margin:8px 0">Se guardan con el gestor y los % de abajo.</p><button class="save" id="capSave">Guardar ${caps.length} Zelle</button>` : "");
 }
 async function saveCaps() {
   const caps = form.caps || [], base = readForm();
@@ -480,7 +481,7 @@ document.addEventListener("click", async e => {
     if (t.dataset.sure) { t.disabled = true; try { await S.db.collection("ops").doc(t.dataset.del).delete(); } catch { t.textContent = "No se pudo borrar"; } return; }
     t.dataset.sure = "1"; t.textContent = "¿Seguro? Toca otra vez para borrar"; setTimeout(() => { if (t.isConnected) { delete t.dataset.sure; t.textContent = "Borrar"; } }, 4000); return;
   }
-  if (t.id === "addAgent") { const c = cfg(); await saveCfg({ ...c, agents: [...c.agents, { id: newId(), name: "Agente " + (c.agents.length + 1), pct: 4, pays: "USD" }] }); return; }
+  if (t.id === "addAgent") { const c = cfg(); await saveCfg({ ...c, agents: [...c.agents, { id: newId(), name: "Gestor " + (c.agents.length + 1), pct: 4, pays: "USD" }] }); return; }
   if (t.dataset.delag) { const c = cfg(), i = +t.dataset.delag; if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = "?"; t.setAttribute("aria-label", "Toca otra vez para quitar"); return; } await saveCfg({ ...c, agents: c.agents.filter((_, j) => j !== i) }); return; }
   if (t.id === "doImport" && pendingImport) { try { S.db.replace(pendingImport); $("copyMsg").textContent = "Copia cargada."; } catch (e) { $("copyMsg").textContent = e.message; } pendingImport = null; return; }
   if (t.id === "dlBackup") { const blob = new Blob([JSON.stringify({ app: "caja-del-negocio", v: 1, at: new Date().toISOString(), ...S.db.dump() })], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "caja-copia-" + localDay() + ".json"; document.body.appendChild(a); a.click(); a.remove(); $("copyMsg").textContent = "Copia descargada. Guárdala fuera del teléfono también."; return; }

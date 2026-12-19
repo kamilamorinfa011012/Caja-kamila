@@ -15,8 +15,10 @@
   const write = (path, data) => { const prev = store.docs[path]; if (data === undefined) delete store.docs[path]; else store.docs[path] = JSON.parse(JSON.stringify(data)); if (!save()) { if (prev === undefined) delete store.docs[path]; else store.docs[path] = prev; throw Object.assign(new Error("full"), { code: "quota_exceeded" }); } notify(); };
   const docRef = path => ({ id: path.split("/").pop(), path, get: async () => snapDoc(path), set: async d => write(path, d), delete: async () => write(path, undefined), onSnapshot: cb => { listeners.push({ kind: "doc", path, cb }); notify(); return () => {}; } });
   const colRef = path => ({ path, doc: id => docRef(path + "/" + id), onSnapshot: cb => { listeners.push({ kind: "col", path, cb }); notify(); return () => {}; } });
-  // Primera vez: los agentes y porcentajes que me dijiste.
-  if (!store.docs["cfg/main"]) { store.docs["cfg/main"] = { cpct: 3, claPct: 7, agents: [{ id: "ag1", name: "Agente 1", pct: 4, pays: "USD" }, { id: "ag2", name: "Agente 2", pct: 1.5, pays: "USD" }, { id: "ag3", name: "Agente 3", pct: 4, pays: "USDT" }] }; save(); }
+  // Primera vez: los gestores y porcentajes que me dijiste.
+  if (!store.docs["cfg/main"]) { store.docs["cfg/main"] = { cpct: 3, claPct: 7, agents: [{ id: "ag1", name: "Gestor 1", pct: 4, pays: "USD" }, { id: "ag2", name: "Gestor 2", pct: 1.5, pays: "USD" }, { id: "ag3", name: "Gestor 3", pct: 4, pays: "USDT" }] }; save(); }
+  // Antes se llamaban "Agente N": pasan a "Gestor N" (solo los nombres que no cambiaste).
+  { const c = store.docs["cfg/main"]; if (c && Array.isArray(c.agents) && c.agents.some(a => /^Agente \d+$/.test(a.name || ""))) { c.agents = c.agents.map(a => ({ ...a, name: /^Agente \d+$/.test(a.name || "") ? a.name.replace("Agente", "Gestor") : a.name })); save(); } }
   root.LocalDB = {
     doc: docRef, collection: colRef,
     dump: () => JSON.parse(JSON.stringify(store)),
