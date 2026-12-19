@@ -77,13 +77,15 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
   <section class="view on" id="v-inicio">
     <div class="hero"><div class="lbl">Ganancia de hoy</div><div class="big num" id="hToday">—</div>
       <div class="row"><div>Semana<b class="num" id="hWeek">—</b></div><div>Mes<b class="num" id="hMonth">—</b></div><div>Operaciones hoy<b class="num" id="hCount">0</b></div></div></div>
+    <div class="sec"><h2>Mis saldos</h2><button class="mini" data-go="cajas">Ver cajas</button></div>
+    <div class="saldos" id="saldos"></div>
     <div class="alerts" id="alerts"></div>
     <div class="quick">
-      <button class="qb main" data-new="zelle">+ Zelle<small>Captura o monto</small></button>
-      <button class="qb" data-new="pago">+ Pago del contacto<small>USDT o USDC recibido</small></button>
-      <button class="qb" data-new="cambio">+ Cambio<small>Compra o venta de divisas</small></button>
-      <button class="qb" data-new="clasica">+ Clásica<small>Recoger Clásica pagando USD</small></button>
-      <button class="qb" data-new="aporte">+ Entrada o salida<small>Saldo inicial, retiro</small></button>
+      <button class="qb main" data-new="zelle"><span class="qi tone-main"><i data-ic="inbox"></i></span>+ Zelle<small>Captura o monto</small></button>
+      <button class="qb" data-new="pago"><span class="qi tone-teal"><i data-ic="coinCheck"></i></span>+ Pago del contacto<small>USDT o USDC recibido</small></button>
+      <button class="qb" data-new="cambio"><span class="qi tone-amber"><i data-ic="swap"></i></span>+ Cambio<small>Compra o venta de divisas</small></button>
+      <button class="qb" data-new="clasica"><span class="qi tone-violet"><i data-ic="card"></i></span>+ Clásica<small>Recoger Clásica pagando USD</small></button>
+      <button class="qb" data-new="aporte"><span class="qi tone-green"><i data-ic="plusMinus"></i></span>+ Entrada o salida<small>Saldo inicial, retiro</small></button>
     </div>
     <div class="sec"><h2>Hoy</h2><button class="mini" data-go="historial">Ver historial</button></div>
     <div class="list" id="todayList"></div>
@@ -99,7 +101,8 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
     .lot .m{font-size:13px;color:var(--soft)}
     </style>
     <h2 style="margin-top:8px">Cajas</h2>
-    <div class="boxes" id="boxes"></div>
+    <div class="total" id="total"></div>
+    <div id="boxes"></div>
     <div class="sec"><h2>Te debe tu contacto</h2><b class="num" id="owedTot"></b></div>
     <div class="list" id="owedList"></div>
     <div class="sec" style="margin-top:20px"><h2 id="lotsTitle">Lotes</h2></div>
@@ -159,9 +162,39 @@ input,select{width:100%;min-height:48px;border:1px solid var(--line);border-radi
 .err{color:var(--bad);font-size:14px;min-height:20px;margin:6px 0}
 .cap{border:1px dashed var(--line);border-radius:14px;padding:12px;margin-bottom:14px}
 .caprow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;margin-top:8px;align-items:center}
+
+/* íconos y saldos */
+.tone-amber{--c:light-dark(#b45309,#fbbf24)}.tone-orange{--c:light-dark(#c2410c,#fb923c)}.tone-green{--c:light-dark(#15803d,#4ade80)}.tone-blue{--c:light-dark(#1d4ed8,#93c5fd)}.tone-teal{--c:light-dark(#0f766e,#5eead4)}.tone-sky{--c:light-dark(#0369a1,#7dd3fc)}.tone-violet{--c:light-dark(#6d28d9,#c4b5fd)}.tone-red{--c:light-dark(#b42318,#ff8a80)}
+.ic{width:22px;height:22px;flex:none;display:block}
+.tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);flex:none}
+.tile.sm{width:32px;height:32px;border-radius:10px}.tile.sm .ic{width:18px;height:18px}
+.saldos{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;margin:0 -16px 12px;padding-inline:16px;scrollbar-width:none;scroll-padding-inline:16px}
+.sal{flex:none;display:flex;align-items:center;gap:10px;border:0;background:var(--card);border-radius:16px;padding:10px 14px 10px 10px;text-align:start}
+.sal b{display:block;font-size:17px;line-height:1.15}.sal em{display:block;font-style:normal;font-size:12px;color:var(--soft);font-weight:600}
+.sal.neg b{color:var(--bad)}
+.saldos .empty{flex:1;padding:14px}
+.total{background:var(--card);border-radius:20px;padding:16px;margin:8px 0 14px;display:flex;align-items:center;gap:14px}
+.total .tile{width:48px;height:48px;border-radius:14px;--c:var(--onY);background:var(--y)}
+.total .k{font-size:14px;font-weight:600;color:var(--soft)}.total .v{font-size:28px;font-weight:800;line-height:1.1;letter-spacing:-.01em}.total small{display:block;font-size:12px;color:var(--soft)}
+.grp{font-size:13px;font-weight:700;color:var(--soft);margin:14px 2px 8px;text-transform:uppercase;letter-spacing:.04em}
+.boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.box{background:var(--card);border-radius:18px;padding:14px;border:0;text-align:start;display:grid;gap:10px;align-content:start}
+.box .n{font-size:14px;color:var(--soft);font-weight:600;line-height:1.2}
+.box .v{font-size:22px;font-weight:800;line-height:1.1;margin:0}.box .v small{font-size:13px;font-weight:700;color:var(--soft);margin-inline-start:4px}
+.box .eq{font-size:12px;color:var(--soft);margin-top:2px}
+.box.zero .v{color:var(--soft);font-weight:700}
+.box.sel{box-shadow:inset 0 0 0 2px var(--c)}
+.qb{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:center}
+.qb small{grid-column:2}.qi{grid-row:span 2}
+.qi{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.qi.tone-main{--c:currentColor}
+nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav button .ic{width:22px;height:22px}
+.op{grid-template-columns:auto minmax(0,1fr) auto;align-items:start}.op .tile{grid-row:span 2;margin-top:2px}
+.op .w,.op .acts{grid-column:2/-1}
 </style>
 <nav id="nav">
-  <button class="on" data-go="inicio">Inicio</button><button data-go="cajas">Cajas</button><button data-go="historial">Historial</button><button data-go="ajustes">Ajustes</button>
+  <button class="on" data-go="inicio"><i data-ic="home"></i>Inicio</button><button data-go="cajas"><i data-ic="wallet"></i>Cajas</button><button data-go="historial"><i data-ic="clock"></i>Historial</button><button data-go="ajustes"><i data-ic="sliders"></i>Ajustes</button>
 </nav>
 <div class="sheet" id="sheet"><div class="pane" id="pane" role="dialog" aria-modal="true"></div></div>
 

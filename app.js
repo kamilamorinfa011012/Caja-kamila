@@ -22,6 +22,7 @@ const cfg = () => ({ agents: [], cpct: 3, ...(S.cfg || {}) });
 
 /* ---------- carga ---------- */
 async function boot() {
+  fillIcons();
   route();
   S.db = window.LocalDB; S.user = null; S.sample = null; S.me = null;
   const timer = setTimeout(() => { if (!S.loaded.ops) $("status").textContent = "Todavía no llegan los datos. Revisa tu conexión; se cargan solos."; }, 10000);
@@ -108,6 +109,34 @@ function sumRange(from) {
 function weekStart() { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return localDay(d.getTime()); }
 function monthStart() { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-01"; }
 
+
+/* ---------- íconos ---------- */
+const ICP = {
+  cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>',
+  phone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M9.5 10h5l-1.5-1.5M14.5 14h-5l1.5 1.5"/>',
+  euro: '<path d="M17 6.5A6.5 6.5 0 1 0 17 17.5"/><path d="M4.5 10.5h8M4.5 13.5h8"/>',
+  coinT: '<circle cx="12" cy="12" r="9"/><path d="M8.5 8.5h7M12 8.5V16"/>',
+  coinC: '<circle cx="12" cy="12" r="9"/><path d="M14.8 9.2a4 4 0 1 0 0 5.6"/>',
+  card: '<rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M2.5 10h19M6 14.5h4"/>',
+  inbox: '<path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  coinCheck: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
+  swap: '<path d="M7 4 3 8l4 4M3 8h13M17 20l4-4-4-4M21 16H8"/>',
+  plusMinus: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 6.5v5M9.5 9h5M9.5 16h5"/>',
+  plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  minus: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
+  home: '<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+  wallet: '<path d="M5 8V6.5A1.5 1.5 0 0 1 6.5 5H17v3"/><rect x="3.5" y="8" width="17" height="11.5" rx="2"/><circle cx="16" cy="13.75" r="1.2"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  stack: '<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5M5 11.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
+};
+const ico = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICP[n] || ""}</svg>`;
+const CM = { CUP: ["cash", "amber"], CUPT: ["phone", "orange"], USD: ["cash", "green"], EUR: ["euro", "blue"], USDT: ["coinT", "teal"], USDC: ["coinC", "sky"], CLA: ["card", "violet"] };
+const tile = (c, sm) => `<span class="tile ${sm ? "sm" : ""} tone-${CM[c][1]}">${ico(CM[c][0])}</span>`;
+const GROUPS = [["Efectivo", ["CUP", "USD", "EUR"]], ["Transferencia y tarjeta", ["CUPT", "CLA"]], ["Cripto", ["USDT", "USDC"]]];
+function toUSD(c, v) { const R = E.rateTable(S.rates)(today()); if (!R || !R.USD || !R[c]) return null; return v * R[c] / R.USD; }
+function fillIcons(root = document) { for (const el of root.querySelectorAll("i[data-ic]")) el.outerHTML = ico(el.dataset.ic); }
+
 function renderHome() {
   const t = today(), td = sumRange(t), wk = sumRange(weekStart()), mo = sumRange(monthStart());
   $("hToday").textContent = usd(td.s); $("hWeek").textContent = usd(wk.s); $("hMonth").textContent = usd(mo.s);
@@ -118,6 +147,8 @@ function renderHome() {
   for (const c of E.CURS) if (S.calc.balances[c] < -1e-6) al.push(`<div class="alert"><span>Caja en negativo: ${esc(N[c])}<br><span class="muted">Anota la entrada que falta</span></span><b class="num bad">${money(S.calc.balances[c], SHORT[c])}</b></div>`);
   if (mo.missing) al.push(`<div class="alert"><span>${mo.missing} operación(es) sin tasa del día<br><span class="muted">Su ganancia se suma cuando haya tasa</span></span><button class="mini" data-new="tasas">Poner tasa</button></div>`);
   $("alerts").innerHTML = al.join("");
+  const bs = S.calc.balances, have = E.CURS.filter(c => Math.abs(bs[c]) > 0.005);
+  $("saldos").innerHTML = have.length ? have.map(c => `<button class="sal ${bs[c] < 0 ? "neg" : ""}" data-box="${c}" data-jump="1">${tile(c, true)}<span><b class="num">${fmt(bs[c], 2)}</b><em>${esc(SHORT[c])}</em></span></button>`).join("") : '<div class="empty">Todavía no hay saldos. Anota lo que tienes con “+ Entrada o salida”.</div>';
   $("todayList").innerHTML = todays.length ? todays.map(opRow).join("") : '<div class="empty">Nada anotado hoy.</div>';
 }
 
@@ -147,12 +178,17 @@ function profitCell(op, r) {
 }
 function opRow(op) {
   const r = S.calc.res[op.id] || { info: [], warn: [], usd: 0, genUSD: 0, profit: {} };
-  return `<div class="op" data-id="${esc(op.id)}"><div><div class="t">${esc(opTitle(op))}</div><div class="m">${opMeta(op, r)}</div></div><div class="p num">${profitCell(op, r)}</div>${r.warn.map(w => `<div class="w">${esc(w)}</div>`).join("")}${S.canWrite ? `<div class="acts"><button class="mini danger" data-del="${esc(op.id)}">Borrar</button></div>` : ""}</div>`;
+  const ti = op.type === "zelle" ? ["inbox", "violet"] : op.type === "pago" ? ["coinCheck", "teal"] : op.kind === "clasica" ? ["card", "violet"] : op.type === "cambio" ? ["swap", "amber"] : op.dir === "out" ? ["minus", "red"] : ["plus", "green"];
+  return `<div class="op" data-id="${esc(op.id)}"><span class="tile sm tone-${ti[1]}">${ico(ti[0])}</span><div><div class="t">${esc(opTitle(op))}</div><div class="m">${opMeta(op, r)}</div></div><div class="p num">${profitCell(op, r)}</div>${r.warn.map(w => `<div class="w">${esc(w)}</div>`).join("")}${S.canWrite ? `<div class="acts"><button class="mini danger" data-del="${esc(op.id)}">Borrar</button></div>` : ""}</div>`;
 }
 
 function renderBoxes() {
   const b = S.calc.balances;
-  $("boxes").innerHTML = E.CURS.map(c => `<button class="box ${S.box === c ? "sel" : ""}" data-box="${c}"><div class="n">${esc(N[c])}</div><div class="v num ${b[c] < 0 ? "bad" : ""}">${fmt(b[c], 2)}</div></button>`).join("");
+  let tot = 0, miss = 0;
+  for (const c of E.CURS) { if (Math.abs(b[c]) < 0.005) continue; const u = toUSD(c, b[c]); if (u == null) miss++; else tot += u; }
+  $("total").innerHTML = `<span class="tile">${ico("stack")}</span><div><div class="k">Todo lo que tienes</div><div class="v num">≈ ${usd(tot)}</div><small>${miss ? "Faltan tasas de hoy para " + miss + " caja(s)" : "Con las tasas de hoy"}</small></div>`;
+  const box = c => { const u = c === "USD" ? null : toUSD(c, b[c]), z = Math.abs(b[c]) < 0.005; return `<button class="box tone-${CM[c][1]} ${S.box === c ? "sel" : ""} ${z ? "zero" : ""}" data-box="${c}">${tile(c)}<div><div class="n">${esc(N[c])}</div><div class="v num ${b[c] < 0 ? "bad" : ""}">${fmt(b[c], 2)}<small>${esc(c === "CUPT" ? "CUP" : c === "CLA" ? "" : c)}</small></div>${!z && u != null ? `<div class="eq num">≈ ${usd(u)}</div>` : ""}</div></button>`; };
+  $("boxes").innerHTML = GROUPS.map(([g, cs]) => `<div class="grp">${g}</div><div class="boxes">${cs.map(box).join("")}</div>`).join("");
   $("owedTot").textContent = money(S.calc.owedTotal, "USDT");
   $("owedList").innerHTML = S.calc.recv.length ? S.calc.recv.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; return `<div class="lot"><div>Zelle ${money(z.amount, "USD")}<div class="m">${esc(dayLabel(localDay(z.t)))} · ${esc(op.agentName || "")}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") : '<div class="empty">No te debe nada.</div>';
   $("lotsTitle").textContent = "Lotes de " + N[S.box];
@@ -430,7 +466,7 @@ document.addEventListener("click", async e => {
   if (t.dataset.go) return go(t.dataset.go);
   if (t.dataset.new) return openSheet(t.dataset.new);
   if (t.hasAttribute("data-close")) return closeSheet();
-  if (t.dataset.box) { S.box = t.dataset.box; return renderBoxes(); }
+  if (t.dataset.box) { S.box = t.dataset.box; if (t.dataset.jump) go("cajas"); return renderBoxes(); }
   if (t.dataset.ft) { S.f.type = t.dataset.ft; return renderHist(); }
   if (t.dataset.fr) { S.f.range = t.dataset.fr; return renderHist(); }
   if (t.dataset.fw) { S.f.who = t.dataset.fw; return renderHist(); }
