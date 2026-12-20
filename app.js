@@ -184,7 +184,7 @@ function renderHome() {
   renderMyPrices(); renderFast();
   const bs = S.calc.balances, have = E.CURS.filter(c => Math.abs(bs[c]) > 0.005);
   $("saldos").innerHTML = have.length ? have.map(c => `<button class="sal ${bs[c] < 0 ? "neg" : ""}" data-box="${c}" data-jump="1">${tile(c, true)}<span><b class="num">${fmt(bs[c], 2)}</b><em>${esc(SHORT[c])}</em></span></button>`).join("") : '<div class="empty">Todavía no hay saldos. Anota lo que tienes con “+ Entrada o salida”.</div>';
-  $("todayList").innerHTML = todays.length ? todays.map(opRow).join("") : '<div class="empty">Nada anotado hoy.</div>';
+  $("todayList").innerHTML = todays.length ? rowsHTML(todays) : '<div class="empty">Nada anotado hoy.</div>';
 }
 
 function opTitle(op) {
@@ -220,6 +220,26 @@ function profitCell(op, r) {
   if (Math.abs(r.genUSD) > 0.004) parts.push(`<span class="muted" style="font-size:13px;font-weight:600">dejó ${r.genUSD >= 0 ? "+" : ""}${usd(r.genUSD)}</span>`);
   else if (op.type === "zelle" || (op.type === "cambio" && Object.keys(r.profit).length === 0)) parts.push('<span class="muted" style="font-size:13px;font-weight:600">' + (op.type === "zelle" ? "ganancia al vender" : "") + "</span>");
   return parts.join("<br>");
+}
+// Una compra y venta guardada en un paso se muestra como una sola fila; al tocarla se ven las dos partes.
+function rowsHTML(list) {
+  const byId = new Map(list.map(o => [o.id, o])), done = new Set(), out = [];
+  for (const op of list) {
+    if (done.has(op.id)) continue;
+    const mate = op.pair && byId.get(op.pair);
+    if (mate) { done.add(op.id); done.add(mate.id); const sell = (op.pick || []).some(p => String(p).startsWith("op:")) ? op : mate, buy = sell === op ? mate : op; out.push(pairRow(buy, sell)); }
+    else out.push(opRow(op));
+  }
+  return out.join("");
+}
+function pairRow(buy, sell) {
+  const rs = S.calc.res[sell.id] || { profit: {}, usd: 0, genUSD: 0, warn: [] }, A = SHORT[buy.getCur];
+  const left = +buy.getAmt - +sell.giveAmt;
+  const who = [buy.who, sell.who].filter(Boolean).map(esc).join(" → ");
+  const meta = [`${fmt(+buy.giveAmt / +buy.getAmt, 4)} → ${fmt(+sell.getAmt / +sell.giveAmt, 4)} ${esc(SHORT[sell.getCur])}`, who, left > 0.004 ? `te quedan ${money(left, A)}` : ""].filter(Boolean).join(" · ");
+  return `<div class="op" data-id="${esc(sell.id)}"><span class="tile sm tone-amber">${ico("swap")}</span><div><div class="t">Compra y venta · ${money(+buy.getAmt, A)}</div><div class="m">${timeLabel(buy.t)} · ${meta}</div></div><div class="p num">${profitCell(sell, { ...rs, genUSD: 0 })}</div>` +
+    `<div class="pairDetail">${opRow(buy)}${opRow(sell)}</div>` +
+    (S.canWrite ? `<div class="acts"><button class="mini danger" data-delpair="${esc(buy.id)},${esc(sell.id)}">Borrar las dos</button><span class="muted" style="font-size:13px;align-self:center">Toca cada parte para editarla</span></div>` : "") + `</div>`;
 }
 function opRow(op) {
   const r = S.calc.res[op.id] || { info: [], warn: [], usd: 0, genUSD: 0, profit: {} };
@@ -264,7 +284,7 @@ function renderHist() {
   if (!list.length) { $("histList").innerHTML = `<div class="empty" style="margin-top:12px">${qq ? "No encontré nada con “" + esc(S.q) + "” en todo el historial." : "No hay operaciones en este filtro."}</div>`; return; }
   const groups = {};
   for (const o of list) (groups[localDay(o.t)] ||= []).push(o);
-  $("histList").innerHTML = Object.keys(groups).sort().reverse().map(d => { const s = groups[d].reduce((a, o) => a + (S.calc.res[o.id]?.usd || 0), 0); return `<div class="day"><span>${esc(dayLabel(d))}</span><span class="num ${s >= 0 ? "good" : "bad"}">${s >= 0 ? "+" : ""}${usd(s)}</span></div><div class="list">${groups[d].map(opRow).join("")}</div>`; }).join("");
+  $("histList").innerHTML = Object.keys(groups).sort().reverse().map(d => { const s = groups[d].reduce((a, o) => a + (S.calc.res[o.id]?.usd || 0), 0); return `<div class="day"><span>${esc(dayLabel(d))}</span><span class="num ${s >= 0 ? "good" : "bad"}">${s >= 0 ? "+" : ""}${usd(s)}</span></div><div class="list">${rowsHTML(groups[d])}</div>`; }).join("");
 }
 
 function renderSettings() {
@@ -1112,7 +1132,7 @@ async function importBackup(file, input) {
 /* ---------- eventos ---------- */
 document.addEventListener("click", async e => {
   const t = e.target.closest("button");
-  if (!t) { const row = e.target.closest(".op"); if (row) row.classList.toggle("open"); return; }
+  if (!t) { const row = e.target.closest(".op"); if (row) { row.classList.toggle("open"); e.stopPropagation(); } return; }
   if (t.dataset.go) return go(t.dataset.go);
   if (t.dataset.new) return openSheet(t.dataset.new);
   if (t.hasAttribute("data-close")) return closeSheet();
@@ -1159,6 +1179,10 @@ document.addEventListener("click", async e => {
   if (t.id === "capSave") return saveCaps();
   if (t.dataset.capdel) { form.caps.splice(+t.dataset.capdel, 1); return drawCaps(); }
   if (t.id === "fFetch") { t.disabled = true; t.textContent = "Buscando…"; try { const d = await fetchRates(); t.textContent = "Listo: tasas del " + dayLabel(d).toLowerCase(); drawForm(); } catch (er) { t.disabled = false; t.textContent = "Buscar las de elTOQUE ahora"; $("fErr").textContent = er?.code === "not_granted" ? "Hace falta permitir que la app consulte a Claude." : er?.message || "No se pudo buscar."; } return; }
+  if (t.dataset.delpair) {
+    if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = "¿Seguro? Toca otra vez"; return; }
+    t.disabled = true; try { for (const id of t.dataset.delpair.split(",")) await S.db.collection("ops").doc(id).delete(); } catch { t.textContent = "No se pudo borrar"; } return;
+  }
   if (t.dataset.del) {
     if (t.dataset.sure) { t.disabled = true; try { await S.db.collection("ops").doc(t.dataset.del).delete(); } catch { t.textContent = "No se pudo borrar"; } return; }
     t.dataset.sure = "1"; t.textContent = "¿Seguro? Toca otra vez para borrar"; setTimeout(() => { if (t.isConnected) { delete t.dataset.sure; t.textContent = "Borrar"; } }, 4000); return;

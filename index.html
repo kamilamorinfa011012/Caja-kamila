@@ -67,7 +67,7 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
 .op{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .op .t{font-weight:700}.op .m{font-size:14px;color:var(--soft)}
 .op .p{text-align:end;font-weight:700}.op .w{grid-column:1/-1;font-size:13px;color:var(--bad)}
-.op{cursor:pointer}.op .acts{grid-column:1/-1;display:none;gap:8px;margin-top:4px}.op.open .acts{display:flex}
+.op{cursor:pointer}.op .acts{grid-column:1/-1;display:none;gap:8px;margin-top:4px}.op.open>.acts{display:flex}
 .mini{border:1px solid var(--line);background:none;border-radius:999px;padding:4px 12px;min-height:36px;font-size:13px;font-weight:600}
 .mini.danger{color:var(--bad);border-color:var(--bad)}
 .empty{padding:24px;text-align:center;color:var(--soft);background:var(--card);border-radius:16px}
@@ -255,6 +255,7 @@ nav button{display:flex;flex-direction:column;align-items:center;justify-content
 nav button .ic{width:22px;height:22px}
 .op{grid-template-columns:auto minmax(0,1fr) auto;align-items:start}.op .tile{grid-row:span 2;margin-top:2px}
 .op .w,.op .acts{grid-column:2/-1}
+.pairDetail{display:none;grid-column:1/-1;margin:6px 0 0;padding:0 0 0 12px;border-left:3px solid var(--line)}.op.open>.pairDetail{display:block}.pairDetail .op:last-child{border-bottom:0}.op>.acts{display:none}.op.open>.acts{display:flex}
 </style>
 <nav id="nav">
   <button class="on" data-go="inicio"><i data-ic="home"></i>Inicio</button><button data-go="cajas"><i data-ic="wallet"></i>Cajas</button><button data-go="historial"><i data-ic="clock"></i>Historial</button><button data-go="ajustes"><i data-ic="sliders"></i>Ajustes</button>
