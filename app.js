@@ -5,7 +5,16 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = (v, d = 2) => new Intl.NumberFormat("es", { maximumFractionDigits: d, minimumFractionDigits: 0 }).format(v);
 const usd = v => (v < 0 ? "−" : "") + fmt(Math.abs(v), 2) + " USD";
 const money = (v, c) => fmt(v, 2) + " " + c;
-const parseNum = s => { s = String(s ?? "").trim().replace(/\s/g, ""); if (!s) return NaN; s = s.replace(/[.,](?=\d{3}(?:[.,]|$))/g, "").replace(",", "."); return /^-?\d*\.?\d+$/.test(s) ? parseFloat(s) : NaN; };
+// Números como los escribes en Cuba: la coma es decimal ("97,439" = 97,439); el punto con 3 cifras es de miles ("111.080").
+// Si hay punto y coma juntos, el último es el decimal ("111.080,46" o "111,080.46").
+const parseNum = s => {
+  s = String(s ?? "").trim().replace(/[\s\u00a0\u202f]/g, ""); if (!s) return NaN;
+  const lc = s.lastIndexOf(","), ld = s.lastIndexOf(".");
+  if (lc >= 0 && ld >= 0) { const dec = lc > ld ? "," : "."; s = s.split(dec === "," ? "." : ",").join(""); s = s.replace(dec, "."); }
+  else if (lc >= 0) { s = (s.match(/,/g).length > 1) ? s.replace(/,/g, "") : s.replace(",", "."); }
+  else if (ld >= 0) { const parts = s.split("."); if (parts.length > 2 || (parts.length === 2 && parts[1].length === 3 && parts[0].length <= 3 && parts[0] !== "0")) s = parts.join(""); }
+  return /^-?\d*\.?\d+$/.test(s) ? parseFloat(s) : NaN;
+};
 const pad = n => String(n).padStart(2, "0");
 const localDay = (t = Date.now()) => E.dayOf(t);
 const localInput = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
@@ -159,6 +168,7 @@ function renderHome() {
   if (S.ops.length && !S.rates[t]) al.push(`<div class="alert"><span>Faltan las tasas de hoy<br><span class="muted">Sin ellas la ganancia y los totales no están al día</span></span><button class="mini" data-new="tasas">Poner tasas</button></div>`);
   if (S.calc.cliRecv?.length) al.push(`<div class="alert"><span>Clientes que te deben<br><span class="muted">${[...new Set(S.calc.cliRecv.map(d => d.who))].slice(0, 3).map(esc).join(", ")}</span></span><button class="mini" data-new="clientes">Ver</button></div>`);
   if (S.calc.cliOwe?.length) al.push(`<div class="alert"><span>Le debes a clientes<br><span class="muted">${[...new Set(S.calc.cliOwe.map(d => d.who))].slice(0, 3).map(esc).join(", ")}</span></span><button class="mini" data-new="clientes">Ver</button></div>`);
+  if (S.ops.some(o => localDay(o.t) === t && S.calc.res[o.id]?.missing && Object.keys(S.calc.res[o.id].profit || {}).includes("CUPT"))) al.push(`<div class="alert"><span>Falta la tasa de CUP por transferencia<br><span class="muted">Sin ella la ganancia en transferencia no se pasa a USD</span></span><button class="mini" data-new="tasas">Ponerla</button></div>`);
   const pay = payTotals();
   if (pay.length) al.push(`<div class="alert"><span>Debes a tus gestores<br><span class="muted">${S.calc.payables.length} Zelle sin pagarles</span></span><span style="display:grid;justify-items:end;gap:4px"><b class="num">${pay.map(([c, v]) => money(v, SHORT[c])).join(" + ")}</b><button class="mini" data-go="cajas">Ver</button></span></div>`);
   const old = S.calc.recv.filter(z => !z.opening && Date.now() - z.t > 3 * 864e5);
@@ -203,7 +213,10 @@ function opMeta(op, r) {
 }
 function profitCell(op, r) {
   const parts = [];
-  if (Math.abs(r.usd) > 0.004 || r.missing) parts.push(r.missing ? '<span class="muted">sin tasa</span>' : `<span class="${r.usd >= 0 ? "good" : "bad"}">${r.usd >= 0 ? "+" : ""}${usd(r.usd)}</span>`);
+  // Sin tasa para pasar a USD: se muestra la ganancia en su moneda si es una sola.
+  const pk = Object.entries(r.profit || {}).filter(([, v]) => Math.abs(v) > 0.004);
+  if (r.missing && pk.length === 1) parts.push(`<span class="${pk[0][1] >= 0 ? "good" : "bad"}">${pk[0][1] >= 0 ? "+" : ""}${money(pk[0][1], SHORT[pk[0][0]] || pk[0][0])}</span><br><span class="muted" style="font-size:12px">falta tasa para USD</span>`);
+  else if (Math.abs(r.usd) > 0.004 || r.missing) parts.push(r.missing ? '<span class="muted">sin tasa</span>' : `<span class="${r.usd >= 0 ? "good" : "bad"}">${r.usd >= 0 ? "+" : ""}${usd(r.usd)}</span>`);
   if (Math.abs(r.genUSD) > 0.004) parts.push(`<span class="muted" style="font-size:13px;font-weight:600">dejó ${r.genUSD >= 0 ? "+" : ""}${usd(r.genUSD)}</span>`);
   else if (op.type === "zelle" || (op.type === "cambio" && Object.keys(r.profit).length === 0)) parts.push('<span class="muted" style="font-size:13px;font-weight:600">' + (op.type === "zelle" ? "ganancia al vender" : "") + "</span>");
   return parts.join("<br>");
