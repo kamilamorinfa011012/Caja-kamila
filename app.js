@@ -1222,7 +1222,11 @@ document.addEventListener("change", async e => {
   if (el.id === "goalIn") { const n = parseNum(el.value), next = { ...cfg(), goal: n > 0 ? n : null }; S.cfg = next; await saveCfg(next); return drawForm(); }
   if (form && (form.kind === "cobrocli" || form.kind === "pagocli") && (el.id === "fWho" || el.id === "fCur")) { form.who = $("fWho").value; form.cur = $("fCur").value; form.amt = undefined; return drawForm(); }
   if (el.id === "fGc" || el.id === "fWc") { suggestRate(); }
-  if (el.id === "dA" || el.id === "dB" || el.id === "dC") { readDoble(); const pb = priceFor(form.b, form.a), ps = priceFor(form.a, form.c); if (pb && el.id !== "dC") $("dBr").value = form.br = fmt(pb.rate, 6).replace(/\s/g, ""); if (ps && el.id !== "dB") $("dSr").value = form.sr = fmt(ps.rate, 6).replace(/\s/g, ""); }
+  if (el.id === "dA" || el.id === "dB" || el.id === "dC") { readDoble();
+    // Si "Pago con" o "Me pagan en" quedan igual que lo que compras, se cambian solos a CUP transferencia o USD.
+    const alt = x => (x === "CUPT" ? "CUP" : form.a === "USD" ? "CUPT" : "CUPT");
+    if (form.b === form.a) { form.b = alt(form.a); $("dB").value = form.b; }
+    if (form.c === form.a) { form.c = alt(form.a); $("dC").value = form.c; } const pb = priceFor(form.b, form.a), ps = priceFor(form.a, form.c); if (pb && el.id !== "dC") $("dBr").value = form.br = fmt(pb.rate, 6).replace(/\s/g, ""); if (ps && el.id !== "dB") $("dSr").value = form.sr = fmt(ps.rate, 6).replace(/\s/g, ""); }
   if (el.dataset.min) { const cc = cfg(), n = parseNum(el.value), mins = { ...(cc.mins || {}) }; if (n > 0) mins[el.dataset.min] = n; else delete mins[el.dataset.min]; await saveCfg({ ...cc, mins }); }
   if (form && $("pane").contains(el) && el.tagName === "SELECT") calcForm();
   if (el.dataset.ag !== undefined) {
