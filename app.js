@@ -205,7 +205,7 @@ function opMeta(op, r) {
   const bits = [timeLabel(op.t)];
   if (op.type === "zelle" && op.opening) { const z = S.calc.recv.find(x => x.opId === op.id); bits.push(z ? "falta cobrar " + money(z.left, "USDT") : "cobrado"); }
   else if (op.type === "zelle") { const i = r.info[0]; bits.push(esc(gName(op.agentName)) + " " + fmt(+op.pct) + " %"); if (i) bits.push((op.later ? (S.calc.payables.some(d => d.opId === op.id) ? "le debes " : "le pagaste después ") : "pagaste ") + money(i.paid, i.pays)); const z = S.calc.recv.find(x => x.opId === op.id); bits.push(z ? "falta cobrar " + money(z.left, "USDT") : "cobrado"); if (op.conf) bits.push("conf. " + esc(op.conf)); }
-  if (op.type === "cambio") { const rate = +op.giveAmt / +op.getAmt >= 1 ? fmt(+op.giveAmt / +op.getAmt, 4) + " " + SHORT[op.giveCur] + " por " + SHORT[op.getCur] : fmt(+op.getAmt / +op.giveAmt, 4) + " " + SHORT[op.getCur] + " por " + SHORT[op.giveCur]; bits.push(rate); if (op.who) bits.push(esc(op.who)); if (op.pend === "get") { const d = (S.calc.cliRecv || []).find(x => x.opId === op.id); bits.push(d ? `<span class="bad">te debe ${money(d.left, SHORT[d.cur])}</span>` : "ya te pagó"); } if (op.pend === "give") { const d = (S.calc.cliOwe || []).find(x => x.opId === op.id); bits.push(d ? `<span class="bad">le debes ${money(d.left, SHORT[d.cur])}</span>` : "ya le pagaste"); } }
+  if (op.type === "cambio") { const rate = +op.giveAmt / +op.getAmt >= 1 ? fmt(+op.giveAmt / +op.getAmt, 4) + " " + SHORT[op.giveCur] + " por " + SHORT[op.getCur] : fmt(+op.getAmt / +op.giveAmt, 4) + " " + SHORT[op.getCur] + " por " + SHORT[op.giveCur]; bits.push(rate); if (op.via) bits.push("vía " + esc(SHORT[op.via.mid] || "transf.") + " " + fmt(op.via.p1, 2) + "/" + fmt(op.via.p2, 2)); if (op.who) bits.push(esc(op.who)); if (op.pend === "get") { const d = (S.calc.cliRecv || []).find(x => x.opId === op.id); bits.push(d ? `<span class="bad">te debe ${money(d.left, SHORT[d.cur])}</span>` : "ya te pagó"); } if (op.pend === "give") { const d = (S.calc.cliOwe || []).find(x => x.opId === op.id); bits.push(d ? `<span class="bad">le debes ${money(d.left, SHORT[d.cur])}</span>` : "ya le pagaste"); } }
   if (op.type === "pago" || op.type === "pagogestor") bits.push(r.info.filter(i => i.zelle).length + " Zelle cubiertos");
   if (op.note) bits.push(esc(op.note));
   const by = op.by && S.names[op.by]; if (by && op.by !== S.me) bits.push("por " + esc(by));
@@ -329,7 +329,7 @@ function drawForm() {
   } else if (k === "cambio") {
     form.giveCur ||= "USDT"; form.getCur ||= "USD"; form.mode ||= "mul";
     p.innerHTML = head(form.editId ? "Editar cambio" : "Nuevo cambio") +
-      (form.editId ? "" : `<div class="seg"><button class="on">Un cambio</button><button data-todoble="1">Compra y venta</button></div>`) +
+      (form.editId ? "" : `<div class="seg"><button class="on">Un cambio</button><button data-todoble="1">Compra y venta</button><button data-topuente="1">Vía transfer.</button></div>`) +
       (form.editId ? "" : `<div class="cap"><b>Leer captura de Transfermóvil</b><p class="muted" style="margin:4px 0 8px;font-size:14px">Rellena la cantidad en CUP por transferencia. Solo se guardan el monto, la fecha y el número de operación.</p><input type="file" id="tmIn" accept="image/*"><div id="tmOut" class="muted" style="font-size:14px;margin-top:6px"></div></div>`) +
       `<div class="two"><label class="f"><span>Entrego</span><select id="fGc">${curOpts(form.giveCur)}</select></label><label class="f"><span>Cantidad</span><input id="fGa" inputmode="decimal" value="${esc(form.giveAmt ?? "")}"></label></div>` +
       `<div class="two"><label class="f"><span>Tarifa</span><input id="fRate" inputmode="decimal" placeholder="1,03 o 420" value="${esc(form.rate ?? "")}"><small class="muted" id="rateHint" style="font-size:12px"></small></label><div class="f"><span>Se aplica</span><div class="seg" style="margin:0"><button data-mode="mul" class="${form.mode === "mul" ? "on" : ""}">× multiplica</button><button data-mode="div" class="${form.mode === "div" ? "on" : ""}">÷ divide</button></div></div></div>` +
@@ -385,7 +385,7 @@ function drawForm() {
     if (form.br == null) { const pb = priceFor(form.b, form.a); if (pb) form.br = fmt(pb.rate, 6).replace(/\s/g, ""); }
     if (form.sr == null) { const ps = priceFor(form.a, form.c); if (ps) form.sr = fmt(ps.rate, 6).replace(/\s/g, ""); }
     p.innerHTML = head("Compra y venta") +
-      `<div class="seg"><button data-tosimple="1">Un cambio</button><button class="on">Compra y venta</button></div>` +
+      `<div class="seg"><button data-tosimple="1">Un cambio</button><button class="on">Compra y venta</button><button data-topuente="1">Vía transfer.</button></div>` +
       `<p class="muted" style="margin:0 0 10px;font-size:14px">Compras algo y lo vendes enseguida. Se guarda en un paso y la ganancia sale al momento.</p>` +
       `<div class="grp">Compro</div><div class="two"><label class="f"><span>Qué</span><select id="dA">${curOpts(form.a)}</select></label><label class="f"><span>Cantidad</span><input id="dQ" inputmode="decimal" value="${esc(form.q ?? "")}"></label></div>` +
       `<div class="two"><label class="f"><span>Pago con</span><select id="dB">${curOpts(form.b)}</select></label><label class="f"><span>Precio por 1</span><input id="dBr" inputmode="decimal" value="${esc(form.br ?? "")}" placeholder="1140 o 1,01"></label></div>` +
@@ -396,6 +396,16 @@ function drawForm() {
       `<button class="chip" id="dSame" style="margin:-4px 0 12px">Recuperé lo mismo que pagué</button>` +
       `<label class="f"><span>Le vendí a</span><input id="dWb" list="whoList2" value="${esc(form.wb ?? "")}" placeholder="opcional"><datalist id="whoList2">${[...new Set(S.ops.map(o => o.who).filter(Boolean))].map(w => `<option value="${esc(w)}">`).join("")}</datalist></label>` +
       when(form.tv) + `<div class="sum" id="fSum"></div><div class="err" id="fErr"></div><button class="save" id="fSave">Guardar compra y venta</button>`;
+  } else if (k === "puente") {
+    form.a ||= "USD"; form.mid ||= "CUPT"; form.b ||= "USDT";
+    p.innerHTML = head("Vía transferencia") +
+      `<div class="seg"><button data-tosimple="1">Un cambio</button><button data-todoble="1">Compra y venta</button><button class="on">Vía transfer.</button></div>` +
+      `<p class="muted" style="margin:0 0 10px;font-size:14px">Compras algo, lo pagas con transferencia, y esa transferencia la pagas con cripto. Se anota como un solo cambio: lo que sale (cripto) y lo que entra.</p>` +
+      `<div class="grp">Compro</div><div class="two"><label class="f"><span>Qué</span><select id="pA">${curOpts(form.a)}</select></label><label class="f"><span>Cantidad</span><input id="pQ" inputmode="decimal" value="${esc(form.q ?? "")}"></label></div>` +
+      `<div class="two"><label class="f"><span>Lo pago en</span><select id="pM">${curOpts(form.mid, ["CUPT", "CUP"])}</select></label><label class="f"><span>Precio por 1</span><input id="pP1" inputmode="decimal" value="${esc(form.p1 ?? "")}" placeholder="1050"></label></div>` +
+      `<label class="f"><span>Le compré a</span><input id="pW" list="whoList3" value="${esc(form.who ?? "")}" placeholder="opcional"><datalist id="whoList3">${[...new Set(S.ops.map(o => o.who).filter(Boolean))].map(w => `<option value="${esc(w)}">`).join("")}</datalist></label>` +
+      `<div class="grp">Esa transferencia la pagué con</div><div class="two"><label class="f"><span>Cripto</span><select id="pB">${curOpts(form.b, ["USDT", "USDC", "USD", "CLA"])}</select></label><label class="f"><span>A cuánto (por 1)</span><input id="pP2" inputmode="decimal" value="${esc(form.p2 ?? "")}" placeholder="1150"></label></div>` +
+      when(form.tv) + `<div class="sum" id="fSum"></div><div class="err" id="fErr"></div><button class="save" id="fSave">Guardar</button>`;
   } else if (k === "gasto") {
     form.cat ||= "Saldo y datos";
     p.innerHTML = head("Gasto del negocio") + `<p class="muted" style="margin:0 0 12px;font-size:14px">Sale de la caja y se resta de la ganancia, para que veas lo que ganas de verdad.</p>` +
@@ -598,7 +608,33 @@ async function saveDoble() {
     snack("Compra y venta guardadas.", clientMsg(sell));
   } catch { $("fSave").disabled = false; $("fErr").textContent = "No se pudo guardar. Inténtalo de nuevo."; }
 }
+function readPuente() {
+  const v = id => ($(id)?.value ?? "");
+  Object.assign(form, { a: v("pA"), q: v("pQ"), mid: v("pM"), p1: v("pP1"), b: v("pB"), p2: v("pP2"), who: v("pW") });
+  const q = parseNum(form.q), p1 = parseNum(form.p1), p2 = parseNum(form.p2);
+  const mid = q * p1, give = Math.round(mid / p2 * 100) / 100;
+  const tv = $("fT")?.value, t = tv && tv !== form.tv0 ? new Date(tv).getTime() : Date.now();
+  return { q, p1, p2, mid, op: { type: "cambio", t, giveCur: form.b, giveAmt: give, getCur: form.a, getAmt: q, rate: give > 0 ? Math.round(q / give * 1e6) / 1e6 : null, mode: "mul", who: (form.who || "").trim(), via: { mid: form.mid, p1, p2 } } };
+}
+function calcPuente() {
+  const d = readPuente(), sum = $("fSum"), op = d.op;
+  const err = !(d.q > 0) ? "Pon cuánto compraste." : !(d.p1 > 0) ? "Pon el precio en transferencia." : !(d.p2 > 0) ? "Pon a cuánto pagaste la transferencia." : op.giveCur === op.getCur ? "Lo que compras y la cripto con que pagas deben ser distintos." : "";
+  $("fSave").disabled = !!err;
+  if (err) { sum.innerHTML = `<span class="muted">${err}</span>`; return; }
+  const calc = E.replay([...S.ops, { ...op, id: "~preview", created: Date.now() + 1e9 }], S.rates, cfg()), r = calc.res["~preview"];
+  sum.innerHTML = `Transferencia<b class="num" style="font-size:20px">${money(d.mid, SHORT[form.mid])}</b>Entregas<b class="num" style="font-size:24px">${money(op.giveAmt, SHORT[op.giveCur])}</b>Recibes<b class="num" style="font-size:20px">${money(op.getAmt, SHORT[op.getCur])}</b><span class="muted">Te salió 1 ${esc(SHORT[op.giveCur])} = ${fmt(op.getAmt / op.giveAmt, 4)} ${esc(SHORT[op.getCur])}</span>` +
+    (r && Math.abs(r.usd) > 0.004 && !r.missing ? `Ganancia<b class="num ${r.usd < 0 ? "bad" : "good"}">${r.usd >= 0 ? "+" : ""}${usd(r.usd)}</b><span class="muted">Comparado con lo que te costó ese ${esc(SHORT[op.giveCur])}.</span>` : HOME_SET.has(op.getCur) ? "" : `<span class="muted">Es una compra: la ganancia sale cuando vendas lo que compraste.</span>`) +
+    (S.calc.balances[op.giveCur] < op.giveAmt - 0.004 && !initMode() ? `<span class="warnr">Solo tienes ${money(Math.max(0, S.calc.balances[op.giveCur]), SHORT[op.giveCur])}.</span>` : "");
+}
+const HOME_SET = new Set(["CUP", "CUPT", "USD", "EUR"]);
+async function savePuente() {
+  const d = readPuente(); if ($("fSave").disabled) return;
+  $("fSave").disabled = true;
+  try { const doc = { ...d.op, by: S.me || null, created: Date.now() }; if (!doc.who) delete doc.who; await S.db.collection("ops").doc(newId()).set(doc); closeSheet(); snack("Guardado.", clientMsg(doc)); }
+  catch { $("fSave").disabled = false; $("fErr").textContent = "No se pudo guardar. Inténtalo de nuevo."; }
+}
 function calcForm() {
+  if (form && form.kind === "puente") return calcPuente();
   if (form && form.kind === "doble") return calcDoble();
   if (!form || ["tasas", "cierre", "cotizar", "contacto", "gestor", "precios", "clientes", "panel"].includes(form.kind)) return calcQuote();
   if (form.kind === "conteo") return calcConteo();
@@ -628,6 +664,7 @@ async function saveForm() {
   if (form.kind === "conteo") return saveConteo();
   if (form.kind === "precios") return savePrices();
   if (form.kind === "doble") return saveDoble();
+  if (form.kind === "puente") return savePuente();
   const op = readForm(), err = validate(op);
   if (err) { $("fErr").textContent = err; return; }
   btn.disabled = true; btn.textContent = "Guardando…";
@@ -843,7 +880,7 @@ async function takeShared() {
 }
 
 /* ---------- dictado ---------- */
-const SAY_EX = ["zelle 104 Dario", "sele de 52 Ana fiado", "me llegaron 300 usdt", "vendí 100 usdt a 1,03 a Pedro", "vendí 200 usdt al 3 %", "compré 200 usdt a 1,02", "cambié 100 fulas por 49 mil pesos", "vendí 200 usd a 520 por transferencia", "cogí 500 clásica", "le di a Dario 100", "puse 1000 usd", "saqué 2 mil pesos", "gasté 500 pesos en saldo", "vendí 100 usdt a 1,03 a Pedro me queda debiendo", "Pedro me pagó 103 usd"];
+const SAY_EX = ["zelle 104 Dario", "sele de 52 Ana fiado", "me llegaron 300 usdt", "vendí 100 usdt a 1,03 a Pedro", "vendí 200 usdt al 3 %", "compré 200 usdt a 1,02", "cambié 100 fulas por 49 mil pesos", "vendí 200 usd a 520 por transferencia", "cogí 500 clásica", "le di a Dario 100", "puse 1000 usd", "saqué 2 mil pesos", "gasté 500 pesos en saldo", "vendí 100 usdt a 1,03 a Pedro me queda debiendo", "Pedro me pagó 103 usd", "compré 100 usd a 1050 por transferencia pagada con usdt a 1150"];
 function runSay(text) {
   const msg = $("sayMsg"), r = window.Say && Say.parse(text, cfg().agents, [...new Set(S.ops.map(o => (o.who || "").trim()).filter(Boolean))]);
   if (!String(text || "").trim()) return;
@@ -1089,6 +1126,7 @@ document.addEventListener("click", async e => {
   if (t.dataset.edit) return openEdit(t.dataset.edit);
   if (t.dataset.todoble) { readForm(); const q = { a: form.getCur === "USD" ? form.giveCur : form.getCur, q: form.getAmt || undefined, ws: form.who || undefined }; return openSheet("doble", q); }
   if (t.dataset.tosimple) return openSheet("cambio");
+  if (t.dataset.topuente) return openSheet("puente");
   if (t.id === "dSame") { const d0 = readDoble(); if (d0.paid > 0) { $("dGot").value = fmt(d0.paid, 2); $("dQs").value = ""; form.qs = ""; form.gotEd = true; } return calcForm(); }
   if (t.id === "dSwap") { readDoble(); const pb = parseNum(form.br), tot = parseNum(form.q); Object.assign(form, { a: form.b, b: form.a, q: pb > 0 && tot > 0 ? fmt(tot / pb, 2) : "", paid: tot > 0 ? fmt(tot, 2) : "", paidEd: tot > 0, qAuto: false }); if (form.c === form.a) form.c = form.b; return drawForm(); }
   if (t.dataset.pend !== undefined) { form.pend = t.dataset.pend || ""; readForm(); return drawForm(); }

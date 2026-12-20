@@ -132,6 +132,13 @@
       const dir = W.salida.test(t) ? "out" : "in";
       return { kind: "aporte", preset: { dir, amt: n0, cur: curs[0]?.c || "USD" }, say: `${dir === "out" ? "Salida" : "Entrada"} ${n0} ${curs[0]?.c || "USD"}` };
     }
+    // Vía transferencia: "compré 100 usd a 1050 por transferencia pagada con usdt a 1150"
+    if (W.buy.test(t) && /\btransfer/.test(t) && /\b(pagad[ao]s?|pague|pagando|pagada|que pague|la pague|las pague)\b[^\d]*\b(con|en)\b/.test(t) && nums.length >= 3) {
+      const cs = curs.filter(c => c.c !== "CUPT"), a = cs[0]?.c || "USD", b = cs.find(c => c.c !== a)?.c || "USDT";
+      const preset = { a, q: nums[0].v, mid: "CUPT", p1: nums[1].v, b, p2: nums[2].v };
+      const w = person(t.split(/\bpagad|\bpague/)[0]); if (w) preset.who = w;
+      return { kind: "puente", preset, say: `Compra de ${preset.q} ${a} a ${preset.p1} en transferencia, pagada con ${b} a ${preset.p2}` };
+    }
     // Compra y venta en una frase: "compré 97 usdt a 1140 y los vendí a 1,03 a Angel"
     const ym = /^(.*\b(?:compre|compro|cogi|agarre)\b.*?)\s+y\s+(?:lo |los |la |las )?(?:vendi|vendo|solte|le vendi)\b(.*)$/.exec(t);
     if (ym) {
