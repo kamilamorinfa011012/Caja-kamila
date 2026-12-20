@@ -234,7 +234,7 @@ function rowsHTML(list) {
     if (done.has(op.id)) continue;
     const mate = op.pair && byId.get(op.pair);
     if (mate) { done.add(op.id); done.add(mate.id); const sell = (op.pick || []).some(p => String(p).startsWith("op:")) ? op : mate, buy = sell === op ? mate : op; out.push(pairRow(buy, sell)); }
-    else out.push(opRow(op));
+    else out.push(op.pair && !S.ops.some(o => o.id === op.pair) ? opRow(op).replace('<div class="m">', '<div class="m"><span class="bad">Su otra parte se borró · </span>') : opRow(op));
   }
   return out.join("");
 }
@@ -625,7 +625,8 @@ function calcDoble() {
     (form.b === form.c ? "" : `<span class="muted">Si pagas y cobras en monedas distintas, la ganancia usa las tasas de hoy.</span>`);
 }
 async function saveDoble() {
-  const d = readDoble(); if ($("fSave").disabled) return;
+  const d = readDoble(); if ($("fSave").disabled || form.saving) return;
+  form.saving = true;
   $("fSave").disabled = true;
   try {
     const tv = $("fT")?.value, t = tv && tv !== form.tv0 ? new Date(tv).getTime() : Date.now(), now = Date.now(), id1 = newId(), id2 = newId();
@@ -636,7 +637,7 @@ async function saveDoble() {
     await S.db.collection("ops").doc(id2).set(sell);
     closeSheet();
     snack("Compra y venta guardadas.", clientMsg(sell));
-  } catch { $("fSave").disabled = false; $("fErr").textContent = "No se pudo guardar. Inténtalo de nuevo."; }
+  } catch { if (form) form.saving = false; $("fSave").disabled = false; $("fErr").textContent = "No se pudo guardar. Inténtalo de nuevo."; }
 }
 function readPuente() {
   const v = id => ($(id)?.value ?? "");
@@ -1203,6 +1204,7 @@ document.addEventListener("click", async e => {
     if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = "¿Seguro? Toca otra vez"; return; }
     t.disabled = true; try { for (const id of t.dataset.delpair.split(",")) await S.db.collection("ops").doc(id).delete(); } catch { t.textContent = "No se pudo borrar"; } return;
   }
+  if (t.dataset.del && !t.dataset.sure) { const o = S.ops.find(x => x.id === t.dataset.del); if (o?.pair && S.ops.some(x => x.id === o.pair)) { t.dataset.delpair = o.id + "," + o.pair; delete t.dataset.del; t.dataset.sure = 1; t.textContent = "Se borran las dos partes: toca otra vez"; return; } }
   if (t.dataset.del) {
     if (t.dataset.sure) { t.disabled = true; try { await S.db.collection("ops").doc(t.dataset.del).delete(); } catch { t.textContent = "No se pudo borrar"; } return; }
     t.dataset.sure = "1"; t.textContent = "¿Seguro? Toca otra vez para borrar"; setTimeout(() => { if (t.isConnected) { delete t.dataset.sure; t.textContent = "Borrar"; } }, 4000); return;
