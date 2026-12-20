@@ -623,7 +623,7 @@ function calcPuente() {
   if (err) { sum.innerHTML = `<span class="muted">${err}</span>`; return; }
   const calc = E.replay([...S.ops, { ...op, id: "~preview", created: Date.now() + 1e9 }], S.rates, cfg()), r = calc.res["~preview"];
   sum.innerHTML = `Transferencia<b class="num" style="font-size:20px">${money(d.mid, SHORT[form.mid])}</b>Entregas<b class="num" style="font-size:24px">${money(op.giveAmt, SHORT[op.giveCur])}</b>Recibes<b class="num" style="font-size:20px">${money(op.getAmt, SHORT[op.getCur])}</b><span class="muted">Te salió 1 ${esc(SHORT[op.giveCur])} = ${fmt(op.getAmt / op.giveAmt, 4)} ${esc(SHORT[op.getCur])}</span>` +
-    (r && Math.abs(r.usd) > 0.004 && !r.missing ? `Ganancia<b class="num ${r.usd < 0 ? "bad" : "good"}">${r.usd >= 0 ? "+" : ""}${usd(r.usd)}</b><span class="muted">Comparado con lo que te costó ese ${esc(SHORT[op.giveCur])}.</span>` : HOME_SET.has(op.getCur) ? "" : `<span class="muted">Es una compra: la ganancia sale cuando vendas lo que compraste.</span>`) +
+    `<span class="muted">Estos ${money(op.getAmt, SHORT[op.getCur])} se quedan en tu caja con el costo de los ${money(op.giveAmt, SHORT[op.giveCur])}. Se usan primero en tus próximos Zelle o cambios por ${esc(SHORT[op.giveCur])}, y ahí sale la ganancia de toda la cadena.</span>` +
     (S.calc.balances[op.giveCur] < op.giveAmt - 0.004 && !initMode() ? `<span class="warnr">Solo tienes ${money(Math.max(0, S.calc.balances[op.giveCur]), SHORT[op.giveCur])}.</span>` : "");
 }
 const HOME_SET = new Set(["CUP", "CUPT", "USD", "EUR"]);

@@ -118,7 +118,7 @@
       for (const l of order) {
         if (rem <= EPS) break;
         const q = Math.min(l.qty, rem), f = q / l.qty;
-        pieces.push({ qty: q, cost: scale(l.cost, f), origin: l.origin, src: l.src });
+        pieces.push({ qty: q, cost: scale(l.cost, f), origin: l.origin, src: l.src, carry: !!l.carry });
         l.cost = scale(l.cost, 1 - f); l.qty = r6(l.qty - q); rem = r6(rem - q);
       }
       lots[cur] = lots[cur].filter(l => l.qty > EPS);
@@ -151,7 +151,13 @@
           if (op.pend === "get") sink = { cur: op.getCur, items: [] };
           for (const p of pieces) {
             const share = w * p.qty / g;
-            if (isSelf(p.cost, op.giveCur, p.qty) || key(op.giveCur) === key(op.getCur) || !HOME.has(op.getCur)) {
+            const carry = (op.carry || op.via) && !isSelf(p.cost, op.giveCur, p.qty);
+            if (carry && HOME.has(op.getCur)) {
+              // Comprado vía transferencia con cripto: esos USD guardan el costo de la cripto y la ganancia
+              // sale cuando se usen (en un Zelle o al cambiarlos por USDT), no al comprarlos.
+              addLot(op.getCur, share, p.cost, p.origin || op.id, label, op.t, op.id, R);
+              const nl = lots[op.getCur][lots[op.getCur].length - 1]; if (nl && nl.id.startsWith(op.id + ":")) nl.carry = true;
+            } else if (isSelf(p.cost, op.giveCur, p.qty) || key(op.giveCur) === key(op.getCur) || !HOME.has(op.getCur)) {
               // Compra (o paso USDT↔USDC): el costo viaja con el nuevo lote.
               addLot(op.getCur, share, p.cost, isSelf(p.cost, op.giveCur, p.qty) ? op.id : (p.origin || op.id), label, op.t, op.id, R);
             } else {
@@ -213,7 +219,7 @@
             addTo(cost, { [key(pays)]: paid });
             payables.push({ opId: op.id, agentId: op.agentId || "", name: op.agentName || "", pays, owed: paid, left: paid, t: op.t, amount });
           } else for (const p of take(pays, paid, op.pick, op.id)) {
-            if (isSelf(p.cost, pays, p.qty) || key(pays) === "USDT") addTo(cost, p.cost);
+            if (isSelf(p.cost, pays, p.qty) || key(pays) === "USDT" || p.carry) addTo(cost, p.cost);
             else {
               const pr = closeProfit(p.qty, pays, p.cost, R);
               if (pr) realize(op.id, p.origin, pr, R); else r.missing = true;
