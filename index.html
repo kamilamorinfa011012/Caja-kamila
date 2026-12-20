@@ -7,8 +7,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f5f9">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b1220">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon2-192.png">
+<link rel="apple-touch-icon" href="icon2-192.png">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f3f5f9,#0b1220);--ink:light-dark(#0d1b33,#e8edf5);--soft:light-dark(#5a6780,#9aa8bd);--line:light-dark(#dfe4ec,#24314a);--card:light-dark(#ffffff,#131c2e);--y:light-dark(#0f2a52,#1a3566);--onY:#ffffff;--good:light-dark(#0a7a4a,#4fd197);--bad:light-dark(#b42318,#ff8a80);--acc:light-dark(#0f2a52,#6b9bff);--onAcc:light-dark(#ffffff,#0b1220);--shadow:0 1px 2px light-dark(rgb(13 27 51/.07),transparent),0 0 0 1px light-dark(rgb(13 27 51/.04),transparent)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -44,7 +44,7 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
 .status{font-size:13px;margin:4px 0 0}
 </style>
 <header class="wrap">
-  <div class="top"><h1 class="brand"><img src="icon-192.png" alt="" width="30" height="30">Business Manager</h1><span id="who" class="muted" style="font-size:13px"></span></div>
+  <div class="top"><h1 class="brand"><img src="icon2-192.png" alt="" width="30" height="30">Business Manager</h1><span id="who" class="muted" style="font-size:13px"></span></div>
   <div class="rates" id="rates"><span class="rate muted">Cargando tasas…</span></div>
   <p class="status muted" id="status">Conectando…</p>
 </header>
@@ -263,7 +263,7 @@ nav button .ic{width:22px;height:22px}
   <button class="on" data-go="inicio"><i data-ic="home"></i>Inicio</button><button data-go="cajas"><i data-ic="wallet"></i>Cajas</button><button data-go="historial"><i data-ic="clock"></i>Historial</button><button data-go="ajustes"><i data-ic="sliders"></i>Ajustes</button>
 </nav>
 <div class="snack" id="snack" hidden></div>
-<div class="lock" id="lock" hidden><div class="lockin"><img src="icon-192.png" alt="" width="64" height="64" style="border-radius:16px"><h2>Business Manager</h2><p class="muted" id="lockMsg">Escribe tu PIN</p><input id="lockPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN"><button class="save" id="lockGo">Entrar</button><button class="mini" id="lockForgot" style="margin-top:14px">Olvidé el PIN</button><p class="muted" id="lockHelp" style="font-size:13px"></p></div></div>
+<div class="lock" id="lock" hidden><div class="lockin"><img src="icon2-192.png" alt="" width="64" height="64" style="border-radius:16px"><h2>Business Manager</h2><p class="muted" id="lockMsg">Escribe tu PIN</p><input id="lockPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN"><button class="save" id="lockGo">Entrar</button><button class="mini" id="lockForgot" style="margin-top:14px">Olvidé el PIN</button><p class="muted" id="lockHelp" style="font-size:13px"></p></div></div>
 <div class="sheet" id="sheet"><div class="pane" id="pane" role="dialog" aria-modal="true"></div></div>
 
 <script src="localdb.js"></script>

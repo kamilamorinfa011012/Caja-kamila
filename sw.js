@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para que funcione sin internet.
-const V = "caja-v30";
-const FILES = ["./", "index.html", "app.js", "engine.js", "localdb.js", "ocr.js", "ocrparse.js", "say.js", "manifest.webmanifest", "icon-192.png", "icon-512.png",
+const V = "caja-v31";
+const FILES = ["./", "index.html", "app.js", "engine.js", "localdb.js", "ocr.js", "ocrparse.js", "say.js", "manifest.webmanifest", "icon2-192.png", "icon2-512.png",
   "tesseract.min.js", "worker.min.js", "tesseract-core-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js", "eng.traineddata.gz", "spa.traineddata.gz"];
 self.addEventListener("install", e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== "caja-compartido").map(k => caches.delete(k)))).then(() => self.clients.claim())));
