@@ -13,7 +13,7 @@ const dayLabel = day => { const [y, m, d] = day.split("-").map(Number); const t 
 const timeLabel = t => new Intl.DateTimeFormat("es", { hour: "numeric", minute: "2-digit" }).format(new Date(t));
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const N = E.NAMES, SHORT = { CUP: "CUP", CUPT: "CUP transf.", USD: "USD", EUR: "EUR", USDT: "USDT", USDC: "USDC", CLA: "Clásica" };
-const TYPES = { zelle: "Zelle", pago: "Pago del contacto", pagogestor: "Pago a gestor", cambio: "Cambio", aporte: "Entrada / salida" };
+const TYPES = { zelle: "Zelle", pago: "Pago del contacto", pagogestor: "Pago a gestor", cambio: "Cambio", cobrocli: "Cobro a cliente", pagocli: "Pago a cliente", gasto: "Gasto", aporte: "Entrada / salida" };
 const ymd = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ""); return m ? [+m[1], +m[2], +m[3]] : null; };
 const whenOf = (fecha, hora) => { const d = ymd(fecha); if (!d) return Date.now(); const [hh, mm] = /^\d{1,2}:\d{2}$/.test(hora || "") ? hora.split(":").map(Number) : [12, 0]; const tt = new Date(d[0], d[1] - 1, d[2], hh, mm).getTime(); return tt > Date.now() - 60 * 864e5 ? Math.min(tt, Date.now()) : Date.now(); };
 
@@ -25,6 +25,7 @@ async function boot() {
   fillIcons();
   if (pinGet()) lockNow();
   takeShared();
+  { const nv = new URLSearchParams(location.search).get("nuevo"); if (nv) { history.replaceState(null, "", location.pathname); const go = () => { if (!S.calc || !$("lock").hidden) return setTimeout(go, 250); if (nv === "dictar") { $("sayIn").focus(); startMic(); } else openSheet(nv); }; go(); } }
   route();
   S.db = window.LocalDB; S.user = null; S.sample = null; S.me = null;
   const timer = setTimeout(() => { if (!S.loaded.ops) $("status").textContent = "Todavía no llegan los datos. Revisa tu conexión; se cargan solos."; }, 10000);
@@ -132,6 +133,9 @@ const ICP = {
   sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   zel: '<path d="M15 8.5c-.6-1.2-1.8-2-3.4-2-2 0-3.3 1-3.3 2.4 0 3.3 7.2 1.7 7.2 5.1 0 1.5-1.4 2.6-3.5 2.6-1.7 0-3.1-.8-3.7-2.1M11.8 4v2.5M11.8 17v3"/><path d="M19 15v5M16.8 17.8 19 20l2.2-2.2"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.6 3.3-5.5 6.5-5.5s5.8 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.5.2 4.4 1.9 5 4.9"/>',
   calc: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8.5 6.5h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h3.5"/>',
   send: '<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 5v14"/>',
   scale: '<path d="M12 4v16M6 20h12M5 8h14"/><path d="M5 8 3 13a2.5 2.5 0 0 0 4 0zM19 8l-2 5a2.5 2.5 0 0 0 4 0z"/>',
@@ -151,8 +155,10 @@ function renderHome() {
   const todays = S.ops.filter(o => localDay(o.t) === t).sort((a, b) => b.t - a.t);
   $("hCount").textContent = todays.length;
   const al = [];
-  if (S.loaded.ops && !S.ops.length) al.push(`<div class="alert"><span>Empieza contando tu dinero<br><span class="muted">Pon lo que tienes en cada caja de una vez</span></span><button class="mini" data-new="conteo">Conteo inicial</button></div>`);
+  if (S.loaded.ops && initMode()) al.push(`<div class="alert"><span>${S.ops.length ? "Falta tu conteo inicial" : "Empieza contando tu dinero"}<br><span class="muted">${S.ops.length ? "Cuando estés en casa, cuenta lo que tienes; la app calcula con cuánto empezaste" : "Pon lo que tienes en cada caja de una vez"}</span></span><button class="mini" data-new="conteo">Conteo inicial</button></div>`);
   if (S.ops.length && !S.rates[t]) al.push(`<div class="alert"><span>Faltan las tasas de hoy<br><span class="muted">Sin ellas la ganancia y los totales no están al día</span></span><button class="mini" data-new="tasas">Poner tasas</button></div>`);
+  if (S.calc.cliRecv?.length) al.push(`<div class="alert"><span>Clientes que te deben<br><span class="muted">${[...new Set(S.calc.cliRecv.map(d => d.who))].slice(0, 3).map(esc).join(", ")}</span></span><button class="mini" data-new="clientes">Ver</button></div>`);
+  if (S.calc.cliOwe?.length) al.push(`<div class="alert"><span>Le debes a clientes<br><span class="muted">${[...new Set(S.calc.cliOwe.map(d => d.who))].slice(0, 3).map(esc).join(", ")}</span></span><button class="mini" data-new="clientes">Ver</button></div>`);
   const pay = payTotals();
   if (pay.length) al.push(`<div class="alert"><span>Debes a tus gestores<br><span class="muted">${S.calc.payables.length} Zelle sin pagarles</span></span><span style="display:grid;justify-items:end;gap:4px"><b class="num">${pay.map(([c, v]) => money(v, SHORT[c])).join(" + ")}</b><button class="mini" data-go="cajas">Ver</button></span></div>`);
   const old = S.calc.recv.filter(z => !z.opening && Date.now() - z.t > 3 * 864e5);
@@ -162,9 +168,10 @@ function renderHome() {
   const lb = lastBackup();
   if (S.ops.length && (!lb || Date.now() - lb > 3 * 864e5)) al.push(`<div class="alert"><span>${lb ? "Hace " + Math.floor((Date.now() - lb) / 864e5) + " días sin copia" : "Todavía no tienes copia"}<br><span class="muted">Tus datos solo están en este teléfono</span></span><button class="mini" data-act="share">Enviar copia</button></div>`);
   if (S.calc.owedTotal > 0) al.push(`<div class="alert"><span>Te debe tu contacto<br><span class="muted">${S.calc.recv.length} Zelle sin cobrar</span></span><b class="num">${money(S.calc.owedTotal, "USDT")}</b></div>`);
-  for (const c of E.CURS) if (S.calc.balances[c] < -1e-6) al.push(`<div class="alert"><span>Caja en negativo: ${esc(N[c])}<br><span class="muted">Anota la entrada que falta</span></span><b class="num bad">${money(S.calc.balances[c], SHORT[c])}</b></div>`);
+  if (!initMode()) for (const c of E.CURS) if (S.calc.balances[c] < -1e-6) al.push(`<div class="alert"><span>Caja en negativo: ${esc(N[c])}<br><span class="muted">Anota la entrada que falta</span></span><b class="num bad">${money(S.calc.balances[c], SHORT[c])}</b></div>`);
   if (mo.missing) al.push(`<div class="alert"><span>${mo.missing} operación(es) sin tasa del día<br><span class="muted">Su ganancia se suma cuando haya tasa</span></span><button class="mini" data-new="tasas">Poner tasa</button></div>`);
   $("alerts").innerHTML = al.join("");
+  renderMyPrices(); renderFast();
   const bs = S.calc.balances, have = E.CURS.filter(c => Math.abs(bs[c]) > 0.005);
   $("saldos").innerHTML = have.length ? have.map(c => `<button class="sal ${bs[c] < 0 ? "neg" : ""}" data-box="${c}" data-jump="1">${tile(c, true)}<span><b class="num">${fmt(bs[c], 2)}</b><em>${esc(SHORT[c])}</em></span></button>`).join("") : '<div class="empty">Todavía no hay saldos. Anota lo que tienes con “+ Entrada o salida”.</div>';
   $("todayList").innerHTML = todays.length ? todays.map(opRow).join("") : '<div class="empty">Nada anotado hoy.</div>';
@@ -178,6 +185,9 @@ function opTitle(op) {
   if (op.kind === "clasica") return "Clásica " + fmt(+op.getAmt, 2) + " · pagaste " + money(+op.giveAmt, "USD");
   if (op.type === "cambio") return money(+op.giveAmt, SHORT[op.giveCur]) + " → " + money(+op.getAmt, SHORT[op.getCur]);
   if (op.type === "aporte") return (op.adj ? "Ajuste de cuadre " + (op.dir === "out" ? "−" : "+") : op.dir === "out" ? "Salida " : "Entrada ") + money(+op.amt, SHORT[op.cur]);
+  if (op.type === "gasto") return "Gasto " + money(+op.amt, SHORT[op.cur] || op.cur) + (op.cat ? " · " + op.cat : "");
+  if (op.type === "cobrocli") return "Cobro a " + (op.who || "cliente") + " " + money(+op.amt, SHORT[op.cur] || op.cur);
+  if (op.type === "pagocli") return "Pago a " + (op.who || "cliente") + " " + money(+op.amt, SHORT[op.cur] || op.cur);
   if (op.type === "pagogestor") return "Pago a " + gName(op.agentName) + " " + money(+op.amt, SHORT[op.cur] || op.cur);
   return "Operación";
 }
@@ -185,7 +195,7 @@ function opMeta(op, r) {
   const bits = [timeLabel(op.t)];
   if (op.type === "zelle" && op.opening) { const z = S.calc.recv.find(x => x.opId === op.id); bits.push(z ? "falta cobrar " + money(z.left, "USDT") : "cobrado"); }
   else if (op.type === "zelle") { const i = r.info[0]; bits.push(esc(gName(op.agentName)) + " " + fmt(+op.pct) + " %"); if (i) bits.push((op.later ? (S.calc.payables.some(d => d.opId === op.id) ? "le debes " : "le pagaste después ") : "pagaste ") + money(i.paid, i.pays)); const z = S.calc.recv.find(x => x.opId === op.id); bits.push(z ? "falta cobrar " + money(z.left, "USDT") : "cobrado"); if (op.conf) bits.push("conf. " + esc(op.conf)); }
-  if (op.type === "cambio") { const rate = +op.giveAmt / +op.getAmt >= 1 ? fmt(+op.giveAmt / +op.getAmt, 4) + " " + SHORT[op.giveCur] + " por " + SHORT[op.getCur] : fmt(+op.getAmt / +op.giveAmt, 4) + " " + SHORT[op.getCur] + " por " + SHORT[op.giveCur]; bits.push(rate); if (op.who) bits.push(esc(op.who)); }
+  if (op.type === "cambio") { const rate = +op.giveAmt / +op.getAmt >= 1 ? fmt(+op.giveAmt / +op.getAmt, 4) + " " + SHORT[op.giveCur] + " por " + SHORT[op.getCur] : fmt(+op.getAmt / +op.giveAmt, 4) + " " + SHORT[op.getCur] + " por " + SHORT[op.giveCur]; bits.push(rate); if (op.who) bits.push(esc(op.who)); if (op.pend === "get") { const d = (S.calc.cliRecv || []).find(x => x.opId === op.id); bits.push(d ? `<span class="bad">te debe ${money(d.left, SHORT[d.cur])}</span>` : "ya te pagó"); } if (op.pend === "give") { const d = (S.calc.cliOwe || []).find(x => x.opId === op.id); bits.push(d ? `<span class="bad">le debes ${money(d.left, SHORT[d.cur])}</span>` : "ya le pagaste"); } }
   if (op.type === "pago" || op.type === "pagogestor") bits.push(r.info.filter(i => i.zelle).length + " Zelle cubiertos");
   if (op.note) bits.push(esc(op.note));
   const by = op.by && S.names[op.by]; if (by && op.by !== S.me) bits.push("por " + esc(by));
@@ -200,8 +210,8 @@ function profitCell(op, r) {
 }
 function opRow(op) {
   const r = S.calc.res[op.id] || { info: [], warn: [], usd: 0, genUSD: 0, profit: {} };
-  const ti = op.opening || op.type === "ajdeuda" ? ["coinCheck", "teal"] : op.type === "zelle" ? ["zel", "purple"] : op.type === "pago" ? ["coinCheck", "teal"] : op.type === "pagogestor" ? ["send", "blue"] : op.adj ? ["scale", "orange"] : op.kind === "clasica" ? ["card", "rose"] : op.type === "cambio" ? ["swap", "amber"] : op.dir === "out" ? ["minus", "red"] : ["plus", "green"];
-  return `<div class="op" data-id="${esc(op.id)}"><span class="tile sm tone-${ti[1]}">${ico(ti[0])}</span><div><div class="t">${esc(opTitle(op))}</div><div class="m">${opMeta(op, r)}</div></div><div class="p num">${profitCell(op, r)}</div>${r.warn.map(w => `<div class="w">${esc(w)}</div>`).join("")}${S.canWrite ? `<div class="acts">${op.opening || op.type === "ajdeuda" ? "" : `<button class="mini" data-rep="${esc(op.id)}">Repetir</button><button class="mini" data-edit="${esc(op.id)}">Editar</button>`}<button class="mini danger" data-del="${esc(op.id)}">Borrar</button></div>` : ""}</div>`;
+  const ti = op.type === "gasto" ? ["receipt", "red"] : op.type === "cobrocli" || op.type === "pagocli" ? ["users", "sky"] : op.opening || op.type === "ajdeuda" ? ["coinCheck", "teal"] : op.type === "zelle" ? ["zel", "purple"] : op.type === "pago" ? ["coinCheck", "teal"] : op.type === "pagogestor" ? ["send", "blue"] : op.adj ? ["scale", "orange"] : op.kind === "clasica" ? ["card", "rose"] : op.type === "cambio" ? ["swap", "amber"] : op.dir === "out" ? ["minus", "red"] : ["plus", "green"];
+  return `<div class="op" data-id="${esc(op.id)}"><span class="tile sm tone-${ti[1]}">${ico(ti[0])}</span><div><div class="t">${esc(opTitle(op))}</div><div class="m">${opMeta(op, r)}</div></div><div class="p num">${profitCell(op, r)}</div>${r.warn.filter(w => !(initMode() && /^No había|más de lo que debía/.test(w))).map(w => `<div class="w">${esc(w)}</div>`).join("")}${S.canWrite ? `<div class="acts">${op.opening || op.type === "ajdeuda" ? "" : `<button class="mini" data-rep="${esc(op.id)}">Repetir</button><button class="mini" data-edit="${esc(op.id)}">Editar</button>`}<button class="mini danger" data-del="${esc(op.id)}">Borrar</button></div>` : ""}</div>`;
 }
 
 function renderBoxes() {
@@ -310,6 +320,7 @@ function drawForm() {
       `<div class="two"><label class="f"><span>Entrego</span><select id="fGc">${curOpts(form.giveCur)}</select></label><label class="f"><span>Cantidad</span><input id="fGa" inputmode="decimal" value="${esc(form.giveAmt ?? "")}"></label></div>` +
       `<div class="two"><label class="f"><span>Tarifa</span><input id="fRate" inputmode="decimal" placeholder="1,03 o 420" value="${esc(form.rate ?? "")}"><small class="muted" id="rateHint" style="font-size:12px"></small></label><div class="f"><span>Se aplica</span><div class="seg" style="margin:0"><button data-mode="mul" class="${form.mode === "mul" ? "on" : ""}">× multiplica</button><button data-mode="div" class="${form.mode === "div" ? "on" : ""}">÷ divide</button></div></div></div>` +
       `<div class="two"><label class="f"><span>Recibo</span><select id="fWc">${curOpts(form.getCur)}</select></label><label class="f"><span>Cantidad</span><input id="fWa" inputmode="decimal" value="${esc(form.getAmt ?? "")}"></label></div>` +
+      `<div class="f"><span>¿Quedó algo pendiente?</span><div class="seg" style="margin:0"><button data-pend="" class="${!form.pend ? "on" : ""}">Todo hecho</button><button data-pend="get" class="${form.pend === "get" ? "on" : ""}">Me debe</button><button data-pend="give" class="${form.pend === "give" ? "on" : ""}">Le debo</button></div></div>` +
       `<label class="f"><span>Sale del lote</span><select id="fLot"></select></label>` +
       `<label class="f"><span>Cliente o cambista</span><input id="fWho" list="whoList" value="${esc(form.who ?? "")}" placeholder="opcional"><datalist id="whoList">${[...new Set(S.ops.map(o => o.who).filter(Boolean))].map(w => `<option value="${esc(w)}">`).join("")}</datalist></label>` +
       when(form.tv) + `<div class="sum" id="fSum"></div><div class="err" id="fErr"></div><button class="save" id="fSave">Guardar cambio</button>`;
@@ -348,13 +359,61 @@ function drawForm() {
       `<div class="two"><label class="f"><span>Le pagas</span><input id="fAmt" inputmode="decimal" value="${esc(form.amt ?? (d.amt ? fmt(d.amt, 2) : ""))}"></label><label class="f"><span>En</span><select id="fCur">${curOpts(form.cur || d.cur || ag?.pays || "USD", ["USD", "USDT", "USDC"])}</select></label></div>` +
       when(form.tv) + `<div class="sum" id="fSum"></div><div class="err" id="fErr"></div><button class="save" id="fSave">Guardar pago</button>`;
   } else if (k === "conteo") {
-    const first = !S.ops.length, b = S.calc.balances;
+    const first = initMode(), b = physical(), late = first && S.ops.length > 0;
     form.vals ||= {};
     p.innerHTML = head(first ? "Conteo inicial" : "Cuadrar con el dinero real") +
-      `<p class="muted" style="margin:0 0 12px;font-size:14px">${first ? "Pon lo que tienes ahora en cada caja. Deja vacío lo que no tengas. Entra como dinero tuyo, no como ganancia." : "Cuenta el dinero real y escríbelo. Si no coincide con lo que dice la app, se anota un ajuste por la diferencia. Deja vacío lo que no contaste."}</p>` +
-      `<div class="grp">Te debe tu contacto</div><label class="f"><span style="display:flex;justify-content:space-between;gap:8px"><span>USDT que te debe por Zelle ya pagados</span>${first ? "" : `<span class="num">la app dice ${fmt(S.calc.owedTotal, 2)}</span>`}</span><input data-cnt="OWED" inputmode="decimal" value="${esc(form.vals.OWED ?? "")}" placeholder="${first ? "0" : esc(fmt(S.calc.owedTotal, 2))}"></label>` +
-      GROUPS.map(([g, cs]) => `<div class="grp">${g}</div>` + cs.map(cc => `<label class="f"><span style="display:flex;justify-content:space-between;gap:8px"><span>${esc(N[cc])}</span>${first ? "" : `<span class="num">la app dice ${fmt(b[cc], 2)}</span>`}</span><input data-cnt="${cc}" inputmode="decimal" value="${esc(form.vals[cc] ?? "")}" placeholder="${first ? "0" : esc(fmt(b[cc], 2))}"></label>`).join("")).join("") +
+      `<p class="muted" style="margin:0 0 12px;font-size:14px">${late ? "Cuenta lo que tienes ahora en cada caja. La app descuenta lo que anotaste antes y calcula con cuánto empezaste; ese saldo se pone antes de tu primera operación. Entra como dinero tuyo, no como ganancia." : first ? "Pon lo que tienes ahora en cada caja. Deja vacío lo que no tengas. Entra como dinero tuyo, no como ganancia." : "Cuenta el dinero real y escríbelo. Si no coincide con lo que dice la app, se anota un ajuste por la diferencia. Deja vacío lo que no contaste."}</p>` +
+      `<div class="grp">Te debe tu contacto</div><label class="f"><span style="display:flex;justify-content:space-between;gap:8px"><span>USDT que te debe por Zelle ya pagados</span>${first && !late ? "" : `<span class="num">la app dice ${fmt(S.calc.owedTotal, 2)}</span>`}</span><input data-cnt="OWED" inputmode="decimal" value="${esc(form.vals.OWED ?? "")}" placeholder="${first ? "0" : esc(fmt(S.calc.owedTotal, 2))}"></label>` +
+      GROUPS.map(([g, cs]) => `<div class="grp">${g}</div>` + cs.map(cc => `<label class="f"><span style="display:flex;justify-content:space-between;gap:8px"><span>${esc(N[cc])}</span>${first && !late ? "" : `<span class="num">${late ? "anotado hoy" : "la app dice"} ${fmt(b[cc], 2)}</span>`}</span><input data-cnt="${cc}" inputmode="decimal" value="${esc(form.vals[cc] ?? "")}" placeholder="${first ? "0" : esc(fmt(b[cc], 2))}"></label>`).join("")).join("") +
       `<div class="sum" id="fSum"></div><div class="err" id="fErr"></div><button class="save" id="fSave">${first ? "Guardar conteo" : "Guardar cuadre"}</button>`;
+  } else if (k === "gasto") {
+    form.cat ||= "Saldo y datos";
+    p.innerHTML = head("Gasto del negocio") + `<p class="muted" style="margin:0 0 12px;font-size:14px">Sale de la caja y se resta de la ganancia, para que veas lo que ganas de verdad.</p>` +
+      `<label class="f"><span>En qué</span><select id="fCat">${GASTOS.map(x => `<option ${x === form.cat ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>` +
+      `<div class="two"><label class="f"><span>Moneda</span><select id="fCur">${curOpts(form.cur || "CUP")}</select></label><label class="f"><span>Monto</span><input id="fAmt" inputmode="decimal" value="${esc(form.amt ?? "")}"></label></div>` +
+      `<label class="f"><span>Nota</span><input id="fNote" value="${esc(form.note ?? "")}" placeholder="opcional"></label>` + when(form.tv) +
+      `<div class="err" id="fErr"></div><button class="save" id="fSave">Guardar gasto</button>`;
+  } else if (k === "cobrocli" || k === "pagocli") {
+    const isC = k === "cobrocli", list = isC ? S.calc.cliRecv : S.calc.cliOwe, whos = [...new Set(list.map(d => d.who))];
+    form.who ??= whos[0] || ""; const mine = list.filter(d => d.who.toLowerCase() === (form.who || "").toLowerCase()), cur = form.cur || mine[0]?.cur || "USD", due = mine.filter(d => d.cur === cur).reduce((s, d) => s + d.left, 0);
+    p.innerHTML = head(isC ? "Cobrar a un cliente" : "Pagar a un cliente") +
+      `<label class="f"><span>Cliente</span><input id="fWho" list="cliList" value="${esc(form.who)}"><datalist id="cliList">${whos.map(w => `<option value="${esc(w)}">`).join("")}</datalist></label>` +
+      `<div class="two"><label class="f"><span>Moneda</span><select id="fCur">${curOpts(cur)}</select></label><label class="f"><span>${isC ? "Te paga" : "Le pagas"}</span><input id="fAmt" inputmode="decimal" value="${esc(form.amt ?? (due ? fmt(due, 2) : ""))}"></label></div>` +
+      (due ? `<p class="muted" style="font-size:14px;margin:0 0 8px">${isC ? "Te debe" : "Le debes"} ${money(due, SHORT[cur])}.</p>` : "") + when(form.tv) +
+      `<div class="err" id="fErr"></div><button class="save" id="fSave">${isC ? "Guardar cobro" : "Guardar pago"}</button>`;
+  } else if (k === "clientes") {
+    const map = {};
+    const add = (d, k2) => { const m = (map[d.who.toLowerCase()] ||= { who: d.who, recv: {}, owe: {} }); m[k2][d.cur] = (m[k2][d.cur] || 0) + d.left; };
+    S.calc.cliRecv.forEach(d => add(d, "recv")); S.calc.cliOwe.forEach(d => add(d, "owe"));
+    const cs = Object.values(map), fmtM = o => Object.entries(o).map(([c2, v2]) => money(v2, SHORT[c2])).join(" + ");
+    const freq = {}; for (const o of S.ops) if (o.who && o.type === "cambio") { const kk = o.who.trim(); (freq[kk] ||= { n: 0, last: o }).n++; if (o.t > freq[kk].last.t) freq[kk].last = o; }
+    const top = Object.entries(freq).sort((x, y) => y[1].n - x[1].n).slice(0, 12);
+    p.innerHTML = head("Clientes") +
+      `<div class="two" style="margin-bottom:10px"><button class="chip" data-new="cobrocli">Cobrar a un cliente</button><button class="chip" data-new="pagocli">Pagar a un cliente</button></div>` +
+      `<h3 style="font-size:15px;margin:6px 0">Cuentas pendientes</h3>` +
+      (cs.length ? cs.map(m => `<div class="lot"><div>${esc(m.who)}${Object.keys(m.recv).length ? `<div class="m warnr">te debe ${fmtM(m.recv)}</div>` : ""}${Object.keys(m.owe).length ? `<div class="m warnr">le debes ${fmtM(m.owe)}</div>` : ""}</div><div style="display:flex;gap:6px">${Object.keys(m.recv).length ? `<button class="mini" data-cli="cobrocli" data-who="${esc(m.who)}">Cobrar</button>` : ""}${Object.keys(m.owe).length ? `<button class="mini" data-cli="pagocli" data-who="${esc(m.who)}">Pagar</button>` : ""}</div></div>`).join("") : '<div class="empty">Nadie te debe y no le debes a nadie.</div>') +
+      `<h3 style="font-size:15px;margin:16px 0 6px">Con quién cambias más</h3>` +
+      (top.length ? top.map(([w, f]) => { const o = f.last, ef = +o.getAmt / +o.giveAmt; return `<div class="lot"><div>${esc(w)}<div class="m">${f.n} cambios · último ${esc(dayLabel(localDay(o.t)).toLowerCase())}: ${SHORT[o.giveCur]} → ${SHORT[o.getCur]} a ${fmt(o.rate || ef, 4)}</div></div><button class="mini" data-rep="${esc(o.id)}">Repetir</button></div>`; }).join("") : '<div class="empty">Cuando anotes cambios con nombre, aparecen aquí.</div>');
+  } else if (k === "precios") {
+    const pr = myPrices(), rows = PRICE_ROWS.map(([cc, vs]) => ({ cc, vs, ...(pr.rows.find(x => x.cur === cc && x.vs === vs) || {}) }));
+    p.innerHTML = head("Mis precios de hoy") + `<p class="muted" style="margin:0 0 12px;font-size:14px">A cuánto compras y vendes hoy. Cotizar, Cambio y el dictado los usan solos; con cada cliente manda su última tarifa. Deja vacío lo que no trabajes.${pr.day && pr.day !== today() ? " Te traje los del " + esc(dayLabel(pr.day).toLowerCase()) + "." : ""}</p>` +
+      `<div class="prow"><span></span><span class="muted" style="font-size:13px;font-weight:700">Compro a</span><span class="muted" style="font-size:13px;font-weight:700">Vendo a</span></div>` +
+      rows.map(x => `<div class="prow"><span class="n">${esc(SHORT[x.cc])} en ${esc(SHORT[x.vs])}</span><input data-pb="${x.cc}|${x.vs}" inputmode="decimal" value="${x.buy ? esc(fmt(x.buy, 6)) : ""}" placeholder="${x.vs === "USD" || x.vs === "USDT" ? "1,01" : "480"}"><input data-ps="${x.cc}|${x.vs}" inputmode="decimal" value="${x.sell ? esc(fmt(x.sell, 6)) : ""}" placeholder="${x.vs === "USD" || x.vs === "USDT" ? "1,03" : "495"}"></div>`).join("") +
+      `<p class="muted" style="font-size:13px">Precio de 1 ${"unidad"} en la otra moneda. Ej.: USDT en USD, compro a 1,01 y vendo a 1,03.</p><div class="err" id="fErr"></div><button class="save" id="fSave">Guardar mis precios</button>`;
+  } else if (k === "panel") {
+    const mFrom = localDay(new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12).getTime());
+    const xs = S.calc.attr.filter(x => x.day >= mFrom && x.usd != null), byDay = {}, cat = {};
+    let gross = 0, gastos = 0;
+    for (const x of xs) { const kk = catOf(x.origin); cat[kk] = (cat[kk] || 0) + x.usd; byDay[x.day] = (byDay[x.day] || 0) + x.usd; if (kk === "Gastos") gastos += x.usd; else gross += x.usd; }
+    const net = gross + gastos, goal = +cfg().goal || 0, best = Object.entries(byDay).sort((x, y) => y[1] - x[1])[0];
+    const vals = E.CURS.map(cc => [cc, toUSD(cc, S.calc.balances[cc] + (S.calc.reserved?.[cc] || 0))]).filter(x => x[1] > 0.5), tot = vals.reduce((s, x) => s + x[1], 0);
+    const L = (k2, v2, cls = "") => `<div><span class="muted">${k2}</span><b class="num ${cls}">${v2}</b></div>`;
+    p.innerHTML = head("Panel del mes") +
+      `<div class="hero" style="margin:0 0 12px"><div class="lbl">Ganancia neta del mes</div><div class="big num" style="font-size:38px">${usd(net)}</div>${goal ? `<div class="goalbar"><i style="width:${Math.max(0, Math.min(100, net / goal * 100)).toFixed(0)}%"></i></div><div style="font-size:14px">${Math.round(net / goal * 100)} % de tu meta de ${usd(goal)}</div>` : ""}</div>` +
+      `<div class="rep"><div class="lines">${L("Ganancia de los negocios", usd(gross))}${L("Gastos", usd(gastos), gastos < 0 ? "bad" : "")}${best ? L("Mejor día", esc(dayLabel(best[0])) + " · " + usd(best[1])) : ""}${L("Días con ganancia", Object.values(byDay).filter(v2 => v2 > 0).length)}</div></div>` +
+      `<div class="rep"><h3>Por negocio</h3><div class="lines">${Object.entries(cat).sort((x, y) => y[1] - x[1]).map(([k2, v2]) => L(esc(k2), (v2 >= 0 ? "+" : "") + usd(v2), v2 < 0 ? "bad" : "")).join("") || '<span class="muted">Todavía no hay ganancia este mes.</span>'}</div></div>` +
+      `<div class="rep"><h3>Dónde está tu dinero</h3>${vals.sort((x, y) => y[1] - x[1]).map(([cc, u]) => `<div class="rrow"><span>${esc(N[cc])}</span><b class="num">${usd(u)} · ${Math.round(u / tot * 100)} %</b><div class="rbar"><i style="width:${Math.round(u / tot * 100)}%"></i></div></div>`).join("") || '<span class="muted">Sin saldos o sin tasas de hoy.</span>'}</div>` +
+      `<label class="f"><span>Meta de ganancia del mes (USD)</span><input id="goalIn" inputmode="decimal" value="${goal ? esc(fmt(goal, 2)) : ""}" placeholder="por ejemplo 1500"></label>`;
   } else if (k === "cotizar") {
     form.giveCur ||= "USDT"; form.getCur ||= "USD"; form.mode ||= "mul";
     p.innerHTML = head("Cotizar") + `<p class="muted" style="margin:0 0 12px;font-size:14px">Calcula cuánto das o recibes. No se anota nada hasta que tú quieras.</p>` +
@@ -420,9 +479,11 @@ function readForm() {
     else if (form.edited !== "manual" && g > 0 && r > 0) { const w = form.mode === "mul" ? g * r : g / r; $("fWa").value = fmt(w, 2); }
     form.getAmt = $("fWa").value;
     const gFinal = parseNum(form.giveAmt);
-    return { type: "cambio", t: form.tmT && tv === form.tv0 ? form.tmT : t, giveCur, giveAmt: gFinal, conf: form.tmConf || "", getCur: form.getCur, getAmt: parseNum(form.getAmt), rate: r || null, mode: form.mode, pick: form.pick ? [form.pick] : [], who: (form.who || "").trim() };
+    return { type: "cambio", t: form.tmT && tv === form.tv0 ? form.tmT : t, giveCur, giveAmt: gFinal, conf: form.tmConf || "", getCur: form.getCur, getAmt: parseNum(form.getAmt), rate: r || null, mode: form.mode, pick: form.pick ? [form.pick] : [], who: (form.who || "").trim(), pend: form.pend || undefined };
   }
   if (k === "aporte") { Object.assign(form, { cur: v("fCur"), amt: v("fAmt"), note: v("fNote") }); return { type: "aporte", t, dir: form.dir, cur: form.cur, amt: parseNum(form.amt), note: (form.note || "").trim(), adj: form.adj ? true : undefined }; }
+  if (k === "gasto") { Object.assign(form, { cur: v("fCur"), amt: v("fAmt"), note: v("fNote"), cat: v("fCat") }); return { type: "gasto", t, cur: form.cur, amt: parseNum(form.amt), cat: form.cat, note: (form.note || "").trim() }; }
+  if (k === "cobrocli" || k === "pagocli") { Object.assign(form, { who: v("fWho"), cur: v("fCur"), amt: v("fAmt") }); return { type: k, t, who: (form.who || "").trim(), cur: form.cur, amt: parseNum(form.amt) }; }
   if (k === "pagogestor") {
     const ag = c.agents.find(a => a.id === v("fAg")) || { id: form.agent || "", name: form.agentName || "Gestor" };
     if (form.agent !== ag.id) { form.agent = ag.id; const d = owedTo(ag.id); if (d.amt) { $("fAmt").value = fmt(d.amt, 2); $("fCur").value = d.cur; } }
@@ -438,6 +499,9 @@ function validate(op) {
   if (op.type === "pago" && !(op.amt > 0)) return "Pon el monto recibido.";
   if (op.type === "cambio" && op.kind === "clasica" && !(op.getAmt > 0)) return "Pon la Clásica que recibes.";
   if (op.type === "cambio" && op.conf && S.ops.some(o => o.id !== form.editId && o.conf === op.conf)) return "Esa operación de Transfermóvil ya está anotada.";
+  if (op.type === "cambio" && op.pend && !op.who) return "Escribe el nombre del cliente para saber quién debe.";
+  if ((op.type === "gasto" || op.type === "cobrocli" || op.type === "pagocli") && !(op.amt > 0)) return "Pon el monto.";
+  if ((op.type === "cobrocli" || op.type === "pagocli") && !op.who) return "Elige el cliente.";
   if (op.type === "cambio") { if (!(op.giveAmt > 0) || !(op.getAmt > 0)) return "Pon lo que entregas y lo que recibes."; if (op.giveCur === op.getCur) return "Elige dos monedas distintas."; }
   if (op.type === "aporte" && !(op.amt > 0)) return "Pon el monto.";
   return "";
@@ -445,15 +509,18 @@ function validate(op) {
 function calcQuote() {
   if (!form || form.kind !== "cotizar") return;
   form.giveCur = $("qGc").value; form.getCur = $("qWc").value; form.giveAmt = $("qGa").value; form.rate = $("qRate").value;
-  if (!form.rateTouched && !form.rate) { const l = pairOps(form.giveCur, form.getCur).find(o => o.rate > 0); if (l) { $("qRate").value = form.rate = fmt(+l.rate, 6).replace(/\s/g, ""); form.mode = l.mode || "mul"; for (const b of document.querySelectorAll("[data-qmode]")) b.classList.toggle("on", b.dataset.qmode === form.mode); } }
+  // En Cotizar, "me entregan" es lo que yo recibo: se buscan mis precios al revés.
+  if (!form.rateTouched && (!form.rate || form.autoQ)) { const pp = priceFor(form.getCur, form.giveCur); if (pp) { $("qRate").value = form.rate = fmt(pp.rate, 6).replace(/\s/g, ""); form.mode = pp.mode === "mul" ? "div" : "mul"; form.autoQ = true; for (const b of document.querySelectorAll("[data-qmode]")) b.classList.toggle("on", b.dataset.qmode === form.mode); } }
+  if (!form.rateTouched && !form.rate) { const l = pairOps(form.getCur, form.giveCur).find(o => o.rate > 0); if (l) { $("qRate").value = form.rate = fmt(+l.rate, 6).replace(/\s/g, ""); form.mode = (l.mode || "mul") === "mul" ? "div" : "mul"; for (const b of document.querySelectorAll("[data-qmode]")) b.classList.toggle("on", b.dataset.qmode === form.mode); } }
   const g = parseNum(form.giveAmt), r = parseNum(form.rate), out = $("qOut");
   if (!(g > 0) || !(r > 0)) { out.innerHTML = '<span class="muted">Pon la cantidad y la tarifa.</span>'; $("qToCambio").disabled = true; return; }
   const w = form.mode === "mul" ? g * r : g / r; form.getAmt = w;
-  out.innerHTML = `Les das<b class="num" style="font-size:30px">${money(w, SHORT[form.getCur])}</b><span class="muted">${money(g, SHORT[form.giveCur])} ${form.mode === "mul" ? "×" : "÷"} ${fmt(r, 6)}</span>`;
+  const have = S.calc.balances[form.getCur];
+  out.innerHTML = `Les das<b class="num" style="font-size:30px">${money(w, SHORT[form.getCur])}</b><span class="muted">${money(g, SHORT[form.giveCur])} ${form.mode === "mul" ? "×" : "÷"} ${fmt(r, 6)}</span>` + (have < w - 0.004 && !initMode() ? `<span class="warnr">Solo tienes ${money(Math.max(0, have), SHORT[form.getCur])}: te faltan ${money(w - Math.max(0, have), SHORT[form.getCur])}.</span>` : "");
   $("qToCambio").disabled = false;
 }
 function calcForm() {
-  if (!form || ["tasas", "cierre", "cotizar", "contacto", "gestor"].includes(form.kind)) return calcQuote();
+  if (!form || ["tasas", "cierre", "cotizar", "contacto", "gestor", "precios", "clientes", "panel"].includes(form.kind)) return calcQuote();
   if (form.kind === "conteo") return calcConteo();
   const op = readForm(), err = validate(op), sum = $("fSum");
   $("fErr").textContent = "";
@@ -479,6 +546,7 @@ async function saveForm() {
   const btn = $("fSave"); if (btn.disabled) return;
   if (form.kind === "tasas") return saveRates();
   if (form.kind === "conteo") return saveConteo();
+  if (form.kind === "precios") return savePrices();
   const op = readForm(), err = validate(op);
   if (err) { $("fErr").textContent = err; return; }
   btn.disabled = true; btn.textContent = "Guardando…";
@@ -489,6 +557,7 @@ async function saveForm() {
     for (const k in doc) if (doc[k] === "" || doc[k] == null || (Array.isArray(doc[k]) && !doc[k].length)) delete doc[k];
     await S.db.collection("ops").doc(id).set(doc);
     closeSheet();
+    if (doc.type === "cambio" && !form?.editId) snack("Cambio guardado.", clientMsg(doc));
   } catch (e) { btn.disabled = false; btn.textContent = "Guardar"; $("fErr").textContent = e?.code === "quota_exceeded" ? "El teléfono no tiene espacio para guardar más: descarga una copia." : "No se pudo guardar. Inténtalo de nuevo."; }
 }
 async function saveRates() {
@@ -501,6 +570,62 @@ async function saveRates() {
   try { await S.db.doc("rates/" + d).set(doc); closeSheet(); } catch { $("fSave").disabled = false; $("fErr").textContent = "No se pudo guardar."; }
 }
 
+
+
+/* ---------- mis precios ---------- */
+const PRICE_ROWS = [["USDT", "USD"], ["USDC", "USD"], ["USD", "CUP"], ["USD", "CUPT"], ["EUR", "CUP"], ["EUR", "USD"], ["CLA", "USDT"], ["CLA", "USD"]];
+const myPrices = () => cfg().prices || { day: "", rows: [] };
+function priceFor(give, get) {
+  const rows = myPrices().rows || [];
+  const s = rows.find(x => x.cur === give && x.vs === get && x.sell > 0); if (s) return { rate: s.sell, mode: "mul" };
+  const b = rows.find(x => x.cur === get && x.vs === give && x.buy > 0); if (b) return { rate: b.buy, mode: "div" };
+  return null;
+}
+async function savePrices() {
+  const rows = [];
+  for (const [cc, vs] of PRICE_ROWS) { const b = parseNum(document.querySelector(`[data-pb="${cc}|${vs}"]`).value), s = parseNum(document.querySelector(`[data-ps="${cc}|${vs}"]`).value); if (b > 0 || s > 0) rows.push({ cur: cc, vs, buy: b > 0 ? b : null, sell: s > 0 ? s : null }); }
+  $("fSave").disabled = true;
+  try { await saveCfg({ ...cfg(), prices: { day: today(), rows } }); closeSheet(); } catch { $("fSave").disabled = false; $("fErr").textContent = "No se pudo guardar."; }
+}
+function renderMyPrices() {
+  const pr = myPrices(), rows = (pr.rows || []).filter(x => x.buy || x.sell), el = $("myPrices");
+  if (!rows.length) { el.innerHTML = ""; return; }
+  el.innerHTML = rows.map(x => `<button class="mypi" data-new="precios"><span>${esc(SHORT[x.cur])} en ${esc(SHORT[x.vs])}</span><b class="num">${x.buy ? fmt(x.buy, 4) : "—"} / ${x.sell ? fmt(x.sell, 4) : "—"}</b>${x.buy && x.sell ? `<span>margen ${fmt((x.sell / x.buy - 1) * 100, 2)} %</span>` : ""}</button>`).join("") + (pr.day !== today() ? `<button class="mypi" data-new="precios"><span>Son del ${esc(dayLabel(pr.day).toLowerCase())}</span><b>Actualizar</b></button>` : "");
+}
+
+/* ---------- atajos personales ---------- */
+function renderFast() {
+  const since = Date.now() - 30 * 864e5, groups = {};
+  for (const o of S.ops) {
+    if (o.t < since || o.opening || o.adj) continue;
+    let k = null, label = "";
+    if (o.type === "zelle") { k = "z|" + (o.agentId || ""); label = "Zelle · " + gName(o.agentName); }
+    else if (o.type === "cambio" && o.kind === "clasica") { k = "cl|" + (o.who || ""); label = "Clásica" + (o.who ? " · " + o.who : ""); }
+    else if (o.type === "cambio") { k = "c|" + o.giveCur + "|" + o.getCur + "|" + (o.who || "").toLowerCase(); label = SHORT[o.giveCur] + " → " + SHORT[o.getCur] + (o.who ? " · " + o.who : ""); }
+    else if (o.type === "pago") { k = "p"; label = "Pago del contacto"; }
+    else if (o.type === "gasto") { k = "g|" + (o.cat || ""); label = "Gasto · " + (o.cat || ""); }
+    if (!k) continue;
+    const g = (groups[k] ||= { n: 0, last: o, label }); g.n++; if (o.t > g.last.t) g.last = o;
+  }
+  const top = Object.values(groups).filter(g => g.n >= 2).sort((x, y) => y.n - x.n).slice(0, 6);
+  $("fast").innerHTML = top.map(g => `<button class="fastb" data-rep="${esc(g.last.id)}">${esc(g.label)}</button>`).join("");
+}
+
+/* ---------- mensaje al cliente ---------- */
+function clientMsg(o) {
+  const rt = o.rate ? ` (a ${fmt(+o.rate, 4)})` : "";
+  let t = `Recibí ${money(+o.getAmt, SHORT[o.getCur])}. Te entrego ${money(+o.giveAmt, SHORT[o.giveCur])}${rt}.`;
+  if (o.pend === "get") t = `Te entregué ${money(+o.giveAmt, SHORT[o.giveCur])}${rt}. Quedas debiendo ${money(+o.getAmt, SHORT[o.getCur])}.`;
+  if (o.pend === "give") t = `Recibí ${money(+o.getAmt, SHORT[o.getCur])}${rt}. Te quedo debiendo ${money(+o.giveAmt, SHORT[o.giveCur])}.`;
+  return t + " Gracias.";
+}
+let snackT = 0;
+function snack(text, msg) {
+  const el = $("snack"); clearTimeout(snackT);
+  el.innerHTML = `<span>${esc(text)}</span>${msg ? `<button id="snackMsg" data-msg="${esc(msg)}">Mensaje al cliente</button>` : ""}`;
+  el.hidden = false; snackT = setTimeout(() => { el.hidden = true; }, 8000);
+}
+const GASTOS = ["Saldo y datos", "Transporte", "Mensajería", "Comisiones", "Comida", "Pago a ayudante", "Otro"];
 
 /* ---------- gestores: deudas ---------- */
 function payTotals() { const t = {}; for (const d of S.calc.payables) t[d.pays] = (t[d.pays] || 0) + d.left; return Object.entries(t); }
@@ -536,8 +661,13 @@ function suggestRate() {
   if (!form || form.kind !== "cambio" || form.rateSet || form.editId) return;
   const g = $("fGc").value, w = $("fWc").value, who = ($("fWho").value || "").trim().toLowerCase();
   const list = pairOps(g, w).filter(o => o.rate > 0), hit = (who && list.find(o => (o.who || "").trim().toLowerCase() === who)) || null;
+  const el = $("fRate"), hint = $("rateHint"), pp = priceFor(g, w);
+  if (!hit && pp) {
+    if (!el.value || form.autoRate) { el.value = fmt(pp.rate, 6).replace(/\s/g, ""); form.autoRate = true; form.mode = pp.mode; for (const b of document.querySelectorAll("[data-mode]")) b.classList.toggle("on", b.dataset.mode === form.mode); }
+    if (hint) hint.textContent = "Tu precio de hoy (" + (pp.mode === "mul" ? "vendes" : "compras") + ")";
+    return;
+  }
   const last = hit || list[0];
-  const el = $("fRate"), hint = $("rateHint");
   if (!last) { if (hint) hint.textContent = ""; return; }
   if (hit || !el.value || form.autoRate) { el.value = fmt(+last.rate, 6).replace(/\s/g, ""); form.autoRate = true; form.mode = last.mode || "mul"; for (const b of document.querySelectorAll("[data-mode]")) b.classList.toggle("on", b.dataset.mode === form.mode); }
   if (hint) hint.textContent = hit ? "Última tarifa con " + last.who + " (" + dayLabel(localDay(last.t)).toLowerCase() + ")" : "Tu última tarifa para estas monedas (" + dayLabel(localDay(last.t)).toLowerCase() + ")";
@@ -594,6 +724,8 @@ function exportCSV(which) {
     if (o.type === "zelle") { const i = S.calc.res[o.id]?.info[0] || {}; rc = "Zelle USD"; ra = o.amount; ec = SHORT[i.pays] || "USD"; ea = i.paid; }
     if (o.type === "pago") { rc = o.cur || "USDT"; ra = o.amt; }
     if (o.type === "pagogestor") { ec = SHORT[o.cur] || o.cur; ea = o.amt; }
+    if (o.type === "gasto" || o.type === "pagocli") { ec = SHORT[o.cur] || o.cur; ea = o.amt; }
+    if (o.type === "cobrocli") { rc = SHORT[o.cur] || o.cur; ra = o.amt; }
     if (o.type === "aporte") { if (o.dir === "out") { ec = SHORT[o.cur]; ea = o.amt; } else { rc = SHORT[o.cur]; ra = o.amt; } }
     const dd = new Date(o.t);
     return [localDay(o.t), pad(dd.getHours()) + ":" + pad(dd.getMinutes()), TYPES[o.type] + (o.kind === "clasica" ? " (Clásica)" : o.adj ? " (ajuste)" : ""), opTitle(o), ec, num(ea), rc, num(ra), o.type === "zelle" || o.type === "pagogestor" ? gName(o.agentName) : o.who || "", o.conf || "", num(S.calc.res[o.id]?.usd || 0), o.note || ""];
@@ -630,9 +762,9 @@ async function takeShared() {
 }
 
 /* ---------- dictado ---------- */
-const SAY_EX = ["zelle 104 Dario", "sele de 52 Ana fiado", "me llegaron 300 usdt", "vendí 100 usdt a 1,03 a Pedro", "vendí 200 usdt al 3 %", "compré 200 usdt a 1,02", "cambié 100 fulas por 49 mil pesos", "vendí 200 usd a 520 por transferencia", "cogí 500 clásica", "le di a Dario 100", "puse 1000 usd", "saqué 2 mil pesos"];
+const SAY_EX = ["zelle 104 Dario", "sele de 52 Ana fiado", "me llegaron 300 usdt", "vendí 100 usdt a 1,03 a Pedro", "vendí 200 usdt al 3 %", "compré 200 usdt a 1,02", "cambié 100 fulas por 49 mil pesos", "vendí 200 usd a 520 por transferencia", "cogí 500 clásica", "le di a Dario 100", "puse 1000 usd", "saqué 2 mil pesos", "gasté 500 pesos en saldo", "vendí 100 usdt a 1,03 a Pedro me queda debiendo", "Pedro me pagó 103 usd"];
 function runSay(text) {
-  const msg = $("sayMsg"), r = window.Say && Say.parse(text, cfg().agents);
+  const msg = $("sayMsg"), r = window.Say && Say.parse(text, cfg().agents, [...new Set(S.ops.map(o => (o.who || "").trim()).filter(Boolean))]);
   if (!String(text || "").trim()) return;
   if (!r) { msg.innerHTML = `No entendí “${esc(text)}”. <button class="lk" id="sayHelp">Ver ejemplos</button>`; return; }
   msg.textContent = "Entendí: " + r.say + ". Revisa y guarda.";
@@ -658,21 +790,29 @@ function startMic() {
 }
 
 /* ---------- conteo y cuadre ---------- */
+// Conteo inicial: mientras no se haya hecho, aunque ya haya operaciones anotadas.
+const initMode = () => !S.ops.some(o => o.init || (o.type === "aporte" && o.note === "Conteo inicial") || o.opening);
+// Lo que hay físicamente: el saldo más lo apartado para clientes a los que les debes.
+const physical = () => Object.fromEntries(E.CURS.map(c => [c, (S.calc.balances[c] || 0) + (S.calc.reserved?.[c] || 0)]));
 function conteoDiffs() {
-  const first = !S.ops.length, b = S.calc.balances, out = [];
+  const first = initMode(), late = first && S.ops.length > 0, b = physical(), out = [], neg = [];
   for (const c of [...E.CURS, "OWED"]) {
     const raw = form.vals[c]; if (raw == null || String(raw).trim() === "") continue;
     const n = parseNum(raw); if (!(n >= 0)) return { err: "Revisa el número de " + N[c] + "." };
-    const d = first ? n : Math.round((n - (c === "OWED" ? S.calc.owedTotal : b[c])) * 100) / 100;
+    const d = first && !late ? n : Math.round((n - (c === "OWED" ? S.calc.owedTotal : b[c])) * 100) / 100;
+    if (late && d < -0.004) { neg.push([c, d]); continue; }
     if (Math.abs(d) >= 0.005) out.push([c, d]);
   }
-  return { out, first };
+  return { out, first, late, neg };
 }
 function calcConteo() {
   const r = conteoDiffs(), sum = $("fSum");
   $("fErr").textContent = r.err || "";
   if (r.err) { $("fSave").disabled = true; sum.innerHTML = ""; return; }
   $("fSave").disabled = !r.out.length;
+  const negTxt = (r.neg || []).map(([c, d]) => `<span class="warnr">${esc(N[c] || "Te debe el contacto")}: con lo anotado tendrías ${fmt(-d, 2)} más de lo que contaste. Revisa las operaciones de esa caja.</span>`).join("");
+  if (r.late && r.out.length) { sum.innerHTML = `<span class="muted">Empezaste con:</span>` + r.out.map(([c, d]) => `<span>${esc(N[c] || "Te debe el contacto")}: <b class="num" style="display:inline;font-size:15px">${fmt(d, 2)}</b></span>`).join("") + negTxt; return; }
+  if (negTxt && !r.out.length) { sum.innerHTML = negTxt; return; }
   sum.innerHTML = !r.out.length ? `<span class="muted">${r.first ? "Escribe lo que tienes en al menos una caja." : "Todo coincide: no hay nada que ajustar."}</span>` :
     r.first ? r.out.map(([c, d]) => `<span>${esc(N[c] || "Te debe el contacto")}: <b class="num" style="display:inline;font-size:15px">${fmt(d, 2)}</b></span>`).join("") :
     r.out.map(([c, d]) => `<span>${esc(N[c] || "Te debe el contacto")}: <b class="num ${d < 0 ? "bad" : "good"}" style="display:inline;font-size:15px">${c === "OWED" ? (d > 0 ? fmt(d, 2) + " más" : fmt(-d, 2) + " menos") : (d > 0 ? "sobran " : "faltan ") + fmt(Math.abs(d), 2)}</b></span>`).join("") + `<span class="muted">Se anotan como ajuste, no como ganancia ni pérdida.</span>`;
@@ -681,10 +821,10 @@ async function saveConteo() {
   const r = conteoDiffs(); if (r.err || !r.out.length) return;
   $("fSave").disabled = true;
   try {
-    const t = Date.now();
+    const t = r.late ? Math.min(...S.ops.map(o => o.t)) - 60000 : Date.now();
     for (const [i, [c, d]] of r.out.entries()) {
-      if (c === "OWED") { await S.db.collection("ops").doc(newId()).set(d > 0 ? { type: "zelle", opening: true, owed: d, t, created: t + i } : { type: "ajdeuda", amt: -d, t, created: t + i }); continue; }
-      const doc = r.first ? { type: "aporte", dir: "in", cur: c, amt: d, note: "Conteo inicial", t, created: t + i } : { type: "aporte", dir: d > 0 ? "in" : "out", cur: c, amt: Math.abs(d), note: "Cuadre con el dinero real", adj: true, t, created: t + i };
+      if (c === "OWED") { await S.db.collection("ops").doc(newId()).set(d > 0 ? { type: "zelle", opening: true, owed: d, t, created: t + i, init: r.first || undefined } : { type: "ajdeuda", amt: -d, t, created: t + i }); continue; }
+      const doc = r.first ? { type: "aporte", dir: "in", cur: c, amt: d, note: "Conteo inicial", init: true, t, created: t + i } : { type: "aporte", dir: d > 0 ? "in" : "out", cur: c, amt: Math.abs(d), note: "Cuadre con el dinero real", adj: true, t, created: t + i };
       await S.db.collection("ops").doc(newId()).set(doc);
     }
     closeSheet();
@@ -721,7 +861,7 @@ function cierreText(day) {
 }
 
 /* ---------- resumen por negocio, gestor y cliente ---------- */
-function catOf(originId) { const o = S.ops.find(x => x.id === originId); if (!o) return "Compraventa"; if (o.type === "zelle" || o.type === "pago" || o.type === "pagogestor") return "Zelle"; if (o.kind === "clasica") return "Clásica"; return "Compraventa"; }
+function catOf(originId) { const o = S.ops.find(x => x.id === originId); if (!o) return "Compraventa"; if (o.type === "gasto") return "Gastos"; if (o.type === "zelle" || o.type === "pago" || o.type === "pagogestor") return "Zelle"; if (o.kind === "clasica") return "Clásica"; return "Compraventa"; }
 function renderResumen(from) {
   const xs = S.calc.attr.filter(x => x.day >= from);
   const el = $("resumen");
@@ -866,12 +1006,15 @@ document.addEventListener("click", async e => {
   if (t.dataset.dir) { form.dir = t.dataset.dir; readForm(); return drawForm(); }
   if (t.dataset.later !== undefined) { form.later = t.dataset.later === "1"; readForm(); return drawForm(); }
   if (t.dataset.edit) return openEdit(t.dataset.edit);
+  if (t.dataset.pend !== undefined) { form.pend = t.dataset.pend || ""; readForm(); return drawForm(); }
+  if (t.dataset.cli) return openSheet(t.dataset.cli, { who: t.dataset.who });
+  if (t.id === "snackMsg") return shareText(t.dataset.msg, null).then(() => { $("snack").hidden = true; });
   if (t.id === "sayMic") return startMic();
   if (t.id === "sayHelp") { const ex = document.querySelector(".sayEx"); if (ex) { ex.remove(); return; } $("sayMsg").insertAdjacentHTML("afterend", `<div class="sayEx"><b>Puedes decir, por ejemplo:</b>${SAY_EX.map(x => `<button class="lk" data-sayex="${esc(x)}" style="text-align:start;text-decoration:none"><code>${esc(x)}</code></button>`).join("")}<span class="muted" style="font-size:13px">Siempre se abre el formulario para que revises antes de guardar.</span></div>`); return; }
   if (t.dataset.sayex) { $("sayIn").value = t.dataset.sayex; document.querySelector(".sayEx")?.remove(); return; }
   if (t.dataset.rep) return openRepeat(t.dataset.rep);
   if (t.dataset.qmode) { form.mode = t.dataset.qmode; form.rateTouched = true; for (const b of t.parentElement.children) b.classList.toggle("on", b === t); return calcQuote(); }
-  if (t.id === "qToCambio") { const q = { giveCur: form.giveCur, getCur: form.getCur, giveAmt: form.giveAmt, rate: form.rate, mode: form.mode, rateSet: true }; return openSheet("cambio", q); }
+  if (t.id === "qToCambio") { const q = { giveCur: form.getCur, getCur: form.giveCur, giveAmt: fmt(form.getAmt, 2).replace(/\s/g, ""), getAmt: form.giveAmt, rate: form.rate, mode: form.mode === "mul" ? "div" : "mul", rateSet: true, edited: "manual" }; return openSheet("cambio", q); }
   if (t.dataset.grange) { form.range = t.dataset.grange; return drawForm(); }
   if (t.id === "stCopy") { try { await navigator.clipboard.writeText(contactoText()); $("stMsg").textContent = "Copiado."; } catch { $("stMsg").textContent = "No se pudo copiar."; } return; }
   if (t.id === "stShare") return shareText(contactoText(), $("stMsg"));
@@ -924,6 +1067,8 @@ document.addEventListener("change", async e => {
   if (el.id === "tmIn" && el.files.length) return readTransfer(el.files[0]);
   if (el.id === "cDate" && el.value) { form.day = el.value; return drawForm(); }
   if (el.id === "gSel") { form.agent = el.value; return drawForm(); }
+  if (el.id === "goalIn") { const n = parseNum(el.value), next = { ...cfg(), goal: n > 0 ? n : null }; S.cfg = next; await saveCfg(next); return drawForm(); }
+  if (form && (form.kind === "cobrocli" || form.kind === "pagocli") && (el.id === "fWho" || el.id === "fCur")) { form.who = $("fWho").value; form.cur = $("fCur").value; form.amt = undefined; return drawForm(); }
   if (el.id === "fGc" || el.id === "fWc") { suggestRate(); }
   if (el.dataset.min) { const cc = cfg(), n = parseNum(el.value), mins = { ...(cc.mins || {}) }; if (n > 0) mins[el.dataset.min] = n; else delete mins[el.dataset.min]; await saveCfg({ ...cc, mins }); }
   if (form && $("pane").contains(el) && el.tagName === "SELECT") calcForm();

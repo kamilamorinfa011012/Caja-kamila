@@ -76,9 +76,11 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
 <main class="wrap">
   <section class="view on" id="v-inicio">
     <div class="hero"><div class="lbl">Ganancia de hoy</div><div class="big num" id="hToday">—</div>
-      <div class="row"><div>Semana<b class="num" id="hWeek">—</b></div><div>Mes<b class="num" id="hMonth">—</b></div><div>Operaciones hoy<b class="num" id="hCount">0</b></div></div></div>
+      <div class="row"><div>Semana<b class="num" id="hWeek">—</b></div><div>Mes<b class="num" id="hMonth">—</b></div><div>Operaciones hoy<b class="num" id="hCount">0</b></div></div><button class="heroBtn" data-new="panel">Ver el mes ›</button></div>
+    <div class="myp" id="myPrices"></div>
     <div class="say"><input id="sayIn" placeholder="Dicta o escribe: zelle 104 Dario" enterkeyhint="go" autocomplete="off" autocapitalize="none"><button class="mic" id="sayMic" aria-label="Dictar"><i data-ic="mic"></i></button></div>
     <p class="muted sayMsg" id="sayMsg"><button class="lk" id="sayHelp">¿Qué puedo decir?</button></p>
+    <div class="fast" id="fast"></div>
     <div class="sec"><h2>Mis saldos</h2><button class="mini" data-go="cajas">Ver cajas</button></div>
     <div class="saldos" id="saldos"></div>
     <div class="alerts" id="alerts"></div>
@@ -88,7 +90,9 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
       <button class="qb" data-new="cambio"><span class="qi tone-amber"><i data-ic="swap"></i></span>+ Cambio<small>Compra o venta de divisas</small></button>
       <button class="qb" data-new="clasica"><span class="qi tone-rose"><i data-ic="card"></i></span>+ Clásica<small>Recoger Clásica pagando USD</small></button>
       <button class="qb" data-new="aporte"><span class="qi tone-green"><i data-ic="plusMinus"></i></span>+ Entrada o salida<small>Saldo inicial, retiro</small></button>
+      <button class="qb" data-new="gasto"><span class="qi tone-red"><i data-ic="receipt"></i></span>+ Gasto<small>Saldo, transporte, comisiones</small></button>
       <button class="qb" data-new="cotizar"><span class="qi tone-blue"><i data-ic="calc"></i></span>Cotizar<small>Calcula sin anotar</small></button>
+      <button class="qb" data-new="precios"><span class="qi tone-amber"><i data-ic="tag"></i></span>Mis precios<small>Compra y venta de hoy</small></button>
     </div>
     <div class="sec"><h2>Hoy</h2><span style="display:flex;gap:6px"><button class="mini" data-new="cierre">Cierre del día</button><button class="mini" data-go="historial">Historial</button></span></div>
     <div class="list" id="todayList"></div>
@@ -105,7 +109,7 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
     </style>
     <h2 style="margin-top:8px">Cajas</h2>
     <div class="total" id="total"></div>
-    <div class="acts3"><button class="chip" data-new="conteo">Cuadrar caja</button><button class="chip" data-new="gestor">Gestores</button><button class="chip" data-new="contacto">Contacto</button></div>
+    <div class="acts3"><button class="chip" data-new="conteo">Cuadrar caja</button><button class="chip" data-new="clientes">Clientes</button><button class="chip" data-new="gestor">Gestores</button><button class="chip" data-new="contacto">Contacto</button></div>
     <div id="boxes"></div>
     <div id="payWrap"><div class="sec" style="margin-top:20px"><h2>Debes a tus gestores</h2></div><div class="list" id="payList"></div></div>
     <div class="sec" style="margin-top:20px"><h2>Te debe tu contacto</h2><b class="num" id="owedTot"></b></div>
@@ -197,10 +201,10 @@ nav button.on{color:var(--acc);background:var(--card);box-shadow:var(--shadow)}
 .chip.on{background:var(--acc)!important;color:var(--onAcc)!important}
 .save{background:var(--acc);color:var(--onAcc)}
 
-.acts3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:6px}.acts3 .chip{padding:8px 6px}
+.acts3{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:6px}.acts3 .chip{padding:8px 6px}
 .mins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
 .stmt{display:grid;gap:0}.stmt .lot{font-size:14px}
-.warnr,.stmt .m.warnr{color:var(--bad);font-weight:600}
+.warnr,.stmt .m.warnr,.lot .m.warnr{color:var(--bad);font-weight:600}
 input[type=search]{-webkit-appearance:none;appearance:none}
 
 .say{display:flex;gap:8px;margin:0 0 4px}.say input{flex:1;min-height:52px;border-radius:16px;background:var(--card);border:0;box-shadow:var(--shadow);padding:10px 14px}
@@ -210,6 +214,17 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 .sayMsg{font-size:13px;margin:2px 4px 14px;min-height:18px}
 .lk{border:0;background:none;padding:0;color:var(--acc);font:inherit;font-weight:600;text-decoration:underline}
 .sayEx{font-size:14px;margin:0 0 14px;padding:12px 14px;background:var(--card);border-radius:14px;box-shadow:var(--shadow);display:grid;gap:4px}.sayEx code{font-family:inherit;font-weight:600}
+
+.heroBtn{margin-top:12px;border:0;background:rgb(255 255 255/.14);color:inherit;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;font-weight:700}
+.myp{display:flex;gap:8px;overflow-x:auto;margin:-6px -16px 14px;padding:2px 16px 4px;scrollbar-width:none}.myp:empty{display:none}
+.mypi{flex:none;border:0;background:var(--card);box-shadow:var(--shadow);border-radius:14px;padding:8px 12px;text-align:start;font-size:13px;color:var(--ink)}.mypi b{display:block;font-size:15px}.mypi span{color:var(--soft)}
+.fast{display:flex;gap:8px;overflow-x:auto;margin:-6px -16px 12px;padding:2px 16px 4px;scrollbar-width:none}.fast:empty{display:none}
+.fastb{flex:none;border:0;border-radius:999px;padding:9px 14px;background:color-mix(in srgb,var(--acc) 12%,var(--card));color:var(--ink);font:inherit;font-size:14px;font-weight:700;box-shadow:var(--shadow);white-space:nowrap}
+.snack{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--ink);color:var(--bg);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgb(0 0 0/.25);transition:opacity 300ms ease,transform 300ms ease}
+@starting-style{.snack{opacity:0;transform:translateY(12px)}}
+.snack[hidden]{display:none}.snack span{flex:1;font-size:14px}.snack button{border:0;border-radius:999px;padding:8px 12px;font:inherit;font-weight:700;background:var(--bg);color:var(--ink);font-size:14px}
+.prow{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end;margin-bottom:6px}.prow .n{font-weight:700;font-size:14px;padding-bottom:14px}
+.goalbar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0 4px}.goalbar i{display:block;height:100%;background:var(--good);border-radius:99px}
 /* íconos y saldos */
 .tone-amber{--c:light-dark(#b45309,#fbbf24)}.tone-orange{--c:light-dark(#c2410c,#fb923c)}.tone-green{--c:light-dark(#15803d,#4ade80)}.tone-blue{--c:light-dark(#1d4ed8,#93c5fd)}.tone-teal{--c:light-dark(#0f766e,#5eead4)}.tone-sky{--c:light-dark(#0369a1,#7dd3fc)}.tone-violet{--c:light-dark(#6d28d9,#c4b5fd)}.tone-purple{--c:light-dark(#6d1ed4,#b794ff)}.tone-rose{--c:light-dark(#be185d,#f9a8d4)}.tone-red{--c:light-dark(#b42318,#ff8a80)}
 .ic{width:22px;height:22px;flex:none;display:block}
@@ -244,6 +259,7 @@ nav button .ic{width:22px;height:22px}
 <nav id="nav">
   <button class="on" data-go="inicio"><i data-ic="home"></i>Inicio</button><button data-go="cajas"><i data-ic="wallet"></i>Cajas</button><button data-go="historial"><i data-ic="clock"></i>Historial</button><button data-go="ajustes"><i data-ic="sliders"></i>Ajustes</button>
 </nav>
+<div class="snack" id="snack" hidden></div>
 <div class="lock" id="lock" hidden><div class="lockin"><img src="icon-192.png" alt="" width="64" height="64" style="border-radius:16px"><h2>Business Manager</h2><p class="muted" id="lockMsg">Escribe tu PIN</p><input id="lockPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN"><button class="save" id="lockGo">Entrar</button><button class="mini" id="lockForgot" style="margin-top:14px">Olvidé el PIN</button><p class="muted" id="lockHelp" style="font-size:13px"></p></div></div>
 <div class="sheet" id="sheet"><div class="pane" id="pane" role="dialog" aria-modal="true"></div></div>
 

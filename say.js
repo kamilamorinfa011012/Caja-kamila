@@ -19,7 +19,10 @@
     pagoGestor: /\b(pague|pagar|pagarle|le pague|liquide|le di|le entregue|le mande|le pase|cuadre con)\b/,
     clasica: /\b(recogi|recoger|recojo|cogi|coji|me pasaron|me dieron|agarre)\b/,
     entrada: /^(entrada|entro|meti|puse|aporte|aporto|saldo|deposite|agregue)\b|\bentrada\b|\bsaldo inicial\b/,
-    salida: /^(salida|saque|retire|gaste|quite)\b|\bsalida\b|\bretiro\b/,
+    salida: /^(salida|saque|retire|quite)\b|\bsalida\b|\bretiro\b/,
+    gasto: /\b(gaste|gasto|gastos|gastamos|recarga|recargue|taxi|almendron|gasolina|combustible|pasaje|almuerzo|merienda|mensajero|mensajeria|comision bancaria)\b|\bpague (el |la |de |un |una )?(saldo|recarga|datos|taxi|mensajero|gasolina|almuerzo|comida|pasaje)\b/,
+    meDebe: /\bme (queda|quedo) debiendo\b|\bme debe\b|\bdespues me (paga|da|pasa)\b|\bme lo (paga|da) despues\b/,
+    leDebo: /\ble debo\b|\ble quedo debiendo\b|\ble quede debiendo\b|\bdespues le (doy|pago|paso)\b/,
     sell: /\b(vendi|venta|vender|vendo|vendimos|le vendi|solte|di|entregue|despache|sali de)\b/,
     buy: /\b(compre|compra|comprar|compro|compramos|le compre|me vendio|me vendieron|cogi|coji|agarre|recibi|me dieron|adquiri)\b/,
     swap: /\b(cambie|cambio|cambiar|cambiamos|intercambie|cambalache|a cambio de)\b/,
@@ -77,15 +80,30 @@
   }
   const nearCur = (curs, pos) => { let best = null; for (const c of curs) { const d = c.i >= pos ? c.i - pos : (pos - c.end) * 1.5; if (d < 25 && (!best || d < best.d)) best = { c: c.c, d }; } return best && best.c; };
 
-  function parse(text, agents = []) {
+  const GCAT = [[/saldo|recarga|datos/, "Saldo y datos"], [/taxi|almendron|gasolina|combustible|pasaje|transporte/, "Transporte"], [/mensajer/, "Mensajería"], [/comision/, "Comisiones"], [/almuerzo|merienda|comida/, "Comida"], [/ayudante/, "Pago a ayudante"]];
+  const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  function parse(text, agents = [], clients = []) {
     let t = norm(text);
     if (!t) return null;
     t = wordsToDigits(t).replace(/(\d)\s*(%|por ciento)/g, "$1%");
     const nums = numbers(t), curs = currencies(t);
-    const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const esc2 = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     // El gestor se reconoce por su nombre completo o por el primer nombre.
-    const ag = agents.map(a => ({ a, n: norm(a.name) })).filter(x => x.n).map(x => ({ ...x, hit: new RegExp("\\b" + esc(x.n) + "\\b").test(t) ? 2 : new RegExp("\\b" + esc(x.n.split(" ")[0]) + "\\b").test(t) ? 1 : 0 })).filter(x => x.hit).sort((x, y) => y.hit - x.hit || y.n.length - x.n.length)[0]?.a || null;
+    const ag = agents.map(a => ({ a, n: norm(a.name) })).filter(x => x.n).map(x => ({ ...x, hit: new RegExp("\\b" + esc2(x.n) + "\\b").test(t) ? 2 : new RegExp("\\b" + esc2(x.n.split(" ")[0]) + "\\b").test(t) ? 1 : 0 })).filter(x => x.hit).sort((x, y) => y.hit - x.hit || y.n.length - x.n.length)[0]?.a || null;
     const n0 = nums[0]?.v;
+    const cli = clients.map(c => ({ c, n: norm(c) })).filter(x => x.n && new RegExp("\\b" + esc(x.n) + "\\b").test(t)).sort((x, y) => y.n.length - x.n.length)[0]?.c || "";
+    // Gasto del negocio
+    if (W.gasto.test(t) && !W.zelle.test(t)) {
+      if (!n0) return null;
+      const cat = (GCAT.find(([re]) => re.test(t)) || [0, "Otro"])[1], cur = curs[0]?.c || "CUP";
+      return { kind: "gasto", preset: { amt: n0, cur, cat }, say: `Gasto ${n0} ${cur} · ${cat}` };
+    }
+    // Un cliente que te debía te paga, o tú le pagas a un cliente
+    if (cli && !ag && n0 && !W.zelle.test(t)) {
+      const cur = curs[0]?.c;
+      if (/\bme (pago|pagaron|dio|dieron|mando|paso|devolvio|trajo)\b|\bcobre\b|\bcobro\b/.test(t)) return { kind: "cobrocli", preset: { who: cli, amt: n0, cur }, say: `Cobro a ${cli}: ${n0}${cur ? " " + cur : ""}` };
+      if (W.pagoGestor.test(t) && !W.sell.test(t) && !W.buy.test(t)) return { kind: "pagocli", preset: { who: cli, amt: n0, cur }, say: `Pago a ${cli}: ${n0}${cur ? " " + cur : ""}` };
+    }
     // Pago a un gestor
     if (ag && W.pagoGestor.test(t) && !W.zelle.test(t) && !/\bcontacto\b/.test(t)) {
       return n0 ? { kind: "pagogestor", preset: { agent: ag.id, amt: n0, cur: curs[0]?.c && ["USD", "USDT", "USDC"].includes(curs[0].c) ? curs[0].c : undefined }, say: `Pago a ${ag.name}: ${n0}` } : null;
@@ -145,6 +163,7 @@
         else if (preset.rate > 50 && preset.rate < 200) preset.rate = preset.rate / 100;
       }
       if (who) preset.who = who;
+      if (W.meDebe.test(t)) preset.pend = "get"; else if (W.leDebo.test(t)) preset.pend = "give";
       preset.rateSet = !!preset.rate;
       const word = sell ? "Venta" : buy ? "Compra" : "Cambio";
       return { kind: "cambio", preset, say: `${word}: ${preset.giveAmt ?? "?"} ${preset.giveCur} → ${preset.getAmt ?? "?"} ${preset.getCur}${preset.rate ? " a " + preset.rate : ""}${who ? " · " + who : ""}` };

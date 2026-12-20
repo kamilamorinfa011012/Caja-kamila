@@ -61,6 +61,9 @@
     const deficit = Object.fromEntries(CURS.map(c => [c, 0]));
     const recv = [];
     const payables = [];
+    const cliRecv = [], cliOwe = [];
+    let sink = null;
+    const sameWho = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
     const attr = [];
     const res = {};
     const R0 = { CUP: 1 };
@@ -84,6 +87,8 @@
     }
     function addLot(cur, qty, cost, origin, src, t, opId, R) {
       if (qty <= EPS) return;
+      // Lo que el cliente quedó debiendo no entra a la caja: se guarda aparte con su costo hasta que pague.
+      if (sink && sink.cur === cur) { sink.items.push({ qty, cost, origin, src }); return; }
       if (deficit[cur] > EPS) {
         const cover = Math.min(deficit[cur], qty), f = cover / qty;
         const part = scale(cost, f);
@@ -139,6 +144,7 @@
           if (!(g > 0) || !(w > 0)) throw new Error("montos");
           const pieces = take(op.giveCur, g, op.pick, op.id);
           const label = op.who ? op.who : "Cambio";
+          if (op.pend === "get") sink = { cur: op.getCur, items: [] };
           for (const p of pieces) {
             const share = w * p.qty / g;
             if (isSelf(p.cost, op.giveCur, p.qty) || key(op.giveCur) === key(op.getCur) || !HOME.has(op.getCur)) {
@@ -151,6 +157,38 @@
               addLot(op.getCur, share, { [key(op.getCur)]: share }, null, label, op.t, op.id, R);
             }
           }
+          if (sink) { cliRecv.push({ opId: op.id, who: op.who || "", cur: op.getCur, amt: w, left: w, items: sink.items, t: op.t }); sink = null; }
+          if (op.pend === "give") cliOwe.push({ opId: op.id, who: op.who || "", cur: op.giveCur, amt: g, left: g, t: op.t });
+        } else if (op.type === "cobrocli") {
+          // El cliente paga lo que debía: entra a la caja con el costo que traía.
+          const amt = +op.amt, cur = op.cur; let rem = amt;
+          if (!(amt > 0)) throw new Error("monto");
+          for (const d of cliRecv) {
+            if (rem <= EPS) break;
+            if (d.left <= EPS || d.cur !== cur || (op.who && !sameWho(d.who, op.who))) continue;
+            const part = Math.min(rem, d.left), f = part / d.amt;
+            for (const it of d.items) addLot(cur, it.qty * f, scale(it.cost, f), it.origin, it.src, op.t, op.id, R);
+            d.left = r6(d.left - part); rem = r6(rem - part);
+            r.info.push({ cambio: d.opId, part });
+          }
+          if (rem > EPS) { addLot(cur, rem, { [key(cur)]: rem }, op.id, "Cobro", op.t, op.id, R); r.warn.push("Cobraste " + fmt(rem) + " " + cur + " más de lo que debía."); }
+        } else if (op.type === "pagocli") {
+          // Le pagas al cliente lo que le quedaste debiendo: ya estaba apartado de la caja.
+          const amt = +op.amt, cur = op.cur; let rem = amt;
+          if (!(amt > 0)) throw new Error("monto");
+          for (const d of cliOwe) {
+            if (rem <= EPS) break;
+            if (d.left <= EPS || d.cur !== cur || (op.who && !sameWho(d.who, op.who))) continue;
+            const part = Math.min(rem, d.left); d.left = r6(d.left - part); rem = r6(rem - part);
+            r.info.push({ cambio: d.opId, part });
+          }
+          if (rem > EPS) { take(cur, rem, null, op.id); r.warn.push("Le pagaste " + fmt(rem) + " " + cur + " más de lo que le debías."); }
+        } else if (op.type === "gasto") {
+          // Gasto del negocio: sale de la caja y se resta de la ganancia.
+          const amt = +op.amt, cur = op.cur || "USD";
+          if (!(amt > 0)) throw new Error("monto");
+          take(cur, amt, null, op.id);
+          realize(op.id, op.id, { [key(cur)]: -amt }, R);
         } else if (op.type === "zelle" && op.opening) {
           // Lo que el contacto ya te debía el día del conteo: no sale dinero de ninguna caja; se toma a costo 1 a 1.
           const owed = +op.owed;
@@ -223,9 +261,10 @@
     }
     for (const a of attr) { a.day = res[a.at]?.day; a.usd = toUSD(a.profit, rateOn(a.day)); }
     const owe = payables.filter(d => d.left > EPS);
+    const reserved = {}; for (const d of cliOwe) if (d.left > EPS) reserved[d.cur] = r6((reserved[d.cur] || 0) + d.left);
     const balances = Object.fromEntries(CURS.map(c => [c, r6(lots[c].reduce((s, l) => s + l.qty, 0) - deficit[c])]));
     const owed = recv.filter(z => z.left > EPS);
-    return { res, lots, deficit, balances, recv: owed, owedTotal: r6(owed.reduce((s, z) => s + z.left, 0)), payables: owe, attr, rateOn, ops };
+    return { res, lots, deficit, balances, recv: owed, owedTotal: r6(owed.reduce((s, z) => s + z.left, 0)), payables: owe, attr, rateOn, ops, cliRecv: cliRecv.filter(d => d.left > EPS), cliOwe: cliOwe.filter(d => d.left > EPS), reserved };
   }
   function fmt(v, d = 2) { return new Intl.NumberFormat("es", { maximumFractionDigits: d }).format(v); }
 
