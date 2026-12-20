@@ -34,7 +34,7 @@ const S = { q: "", db: null, user: null, sample: null, me: null, ops: [], rates:
 const cfg = () => ({ agents: [], cpct: 3, ...(S.cfg || {}) });
 
 /* ---------- carga ---------- */
-const APP_VER = 27;
+const APP_VER = 28;
 async function boot() {
   fillIcons();
   try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
