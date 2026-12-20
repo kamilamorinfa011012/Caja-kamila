@@ -40,7 +40,7 @@ const owedOf = (id, calc = S.calc) => calc.owedBy?.[id || ""] || 0;
 const ctSelect = (sel, withOwed) => contacts().length < 2 ? "" : `<label class="f"><span>Contacto</span><select id="fCt">${contacts().map(x => `<option value="${esc(x.id)}" ${x.id === (sel || "") ? "selected" : ""}>${esc(x.name)} · ${fmt(+x.pct || 0, 2)} %${withOwed ? " · debe " + fmt(owedOf(x.id), 2) : ""}</option>`).join("")}</select></label>`;
 
 /* ---------- carga ---------- */
-const APP_VER = 39;
+const APP_VER = 40;
 async function boot() {
   fillIcons();
   try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
@@ -448,6 +448,7 @@ function drawForm() {
     p.innerHTML = head("Compra y venta") +
       `<div class="seg"><button data-tosimple="1">Un cambio</button><button class="on">Compra y venta</button><button data-topuente="1">Vía transfer.</button></div>` +
       `<p class="muted" style="margin:0 0 10px;font-size:14px">Compras algo y lo vendes enseguida. Se guarda en un paso y la ganancia sale al momento.</p>` +
+      `<div class="cap"><b>Leer capturas de Transfermóvil</b><p class="muted" style="margin:4px 0 8px;font-size:14px">Elige la captura o las capturas de lo que pagaste (y, si quieres, de lo que te pagaron). Sumo los montos y aviso si una ya está anotada. Solo se guardan el monto y el número de operación.</p><input type="file" id="tmsIn" accept="image/*" multiple><div id="tmsOut" style="font-size:14px;margin-top:6px"></div></div>` +
       `<div class="grp">Compro</div><div class="two"><label class="f"><span>Qué</span><select id="dA">${curOpts(form.a)}</select></label><label class="f"><span>Cantidad</span><input id="dQ" inputmode="decimal" value="${esc(form.q ?? "")}"></label></div>` +
       `<div class="two"><label class="f"><span>Pago con</span><select id="dB">${curOpts(form.b)}</select></label><label class="f"><span>Precio por 1</span><input id="dBr" inputmode="decimal" value="${esc(form.br ?? "")}" placeholder="1140 o 1,01"></label></div>` +
       `<label class="f"><span>Pagué en total</span><input id="dPaid" inputmode="decimal" value="${esc(form.paid ?? "")}" placeholder="se calcula solo; cámbialo si fue otro"></label>` +
@@ -630,7 +631,7 @@ function validate(op) {
   if (op.type === "pagogestor" && !(op.amt > 0)) return "Pon cuánto le pagas.";
   if (op.type === "pago" && !(op.amt > 0)) return "Pon el monto recibido.";
   if (op.type === "cambio" && op.kind === "clasica" && !(op.getAmt > 0)) return "Pon la Clásica que recibes.";
-  if (op.type === "cambio" && op.conf && S.ops.some(o => o.id !== form.editId && o.conf === op.conf)) return "Esa operación de Transfermóvil ya está anotada.";
+  if (op.type === "cambio" && op.conf && usedConfs([form.editId]).has(op.conf)) return "Esa operación de Transfermóvil ya está anotada.";
   if (op.type === "cambio" && op.pend && !op.who) return "Escribe el nombre del cliente para saber quién debe.";
   if ((op.type === "gasto" || op.type === "cobrocli" || op.type === "pagocli") && !(op.amt > 0)) return "Pon el monto.";
   if ((op.type === "cobrocli" || op.type === "pagocli") && !op.who) return "Elige el cliente.";
@@ -699,13 +700,14 @@ function calcDoble() {
 }
 async function saveDoble() {
   const d = readDoble(); if ($("fSave").disabled || form.saving) return;
+  { const used = usedConfs(), rep = [...(form.tmSent || []), ...(form.tmRecv || [])].find(c => used.has(c)); if (rep) { $("fErr").textContent = "La transferencia op. " + rep + " ya está anotada."; return; } }
   form.saving = true;
   $("fSave").disabled = true;
   try {
     const tv = $("fT")?.value, t = tv && tv !== form.tv0 ? new Date(tv).getTime() : Date.now(), now = Date.now(), id1 = newId(), id2 = newId();
     const r2 = x => Math.round(x * 100) / 100;
-    await S.db.collection("ops").doc(id1).set({ type: "cambio", t, giveCur: form.b, giveAmt: r2(d.paid), getCur: form.a, getAmt: d.q, rate: d.br, mode: "div", who: (form.ws || "").trim() || undefined, pair: id2, by: S.me || null, created: now });
-    const sell = { type: "cambio", t: t + 1, giveCur: form.a, giveAmt: Math.round(d.qs * 1e6) / 1e6, getCur: form.c, getAmt: r2(d.got), rate: d.sr, mode: "mul", pick: ["op:" + id1], who: (form.wb || "").trim() || undefined, pair: id1, by: S.me || null, created: now + 1 };
+    await S.db.collection("ops").doc(id1).set({ type: "cambio", t, giveCur: form.b, giveAmt: r2(d.paid), getCur: form.a, getAmt: d.q, rate: d.br, mode: "div", who: (form.ws || "").trim() || undefined, pair: id2, ...(form.tmSent?.length ? { confs: form.tmSent } : {}), by: S.me || null, created: now });
+    const sell = { type: "cambio", t: t + 1, giveCur: form.a, giveAmt: Math.round(d.qs * 1e6) / 1e6, getCur: form.c, getAmt: r2(d.got), rate: d.sr, mode: "mul", pick: ["op:" + id1], who: (form.wb || "").trim() || undefined, pair: id1, confs: form.tmRecv?.length ? form.tmRecv : undefined, by: S.me || null, created: now + 1 };
     for (const k in sell) if (sell[k] === undefined) delete sell[k];
     await S.db.collection("ops").doc(id2).set(sell);
     closeSheet();
@@ -1201,6 +1203,31 @@ async function readCaptures(files) {
   }
   drawCaps();
 }
+// Números de operación de Transfermóvil ya anotados (para no anotar dos veces la misma transferencia).
+const usedConfs = (skip = []) => { const s = new Set(); for (const o of S.ops) { if (skip.includes(o.id)) continue; if (o.type === "cambio" && o.conf) s.add(o.conf); for (const c of o.confs || []) s.add(c); } return s; };
+async function readTmCaps(files) {
+  form.tms ||= []; const out = $("tmsOut");
+  for (const f of files) {
+    try { const r = await OCR.read(f, m => { out.textContent = f.name + ": " + m; });
+      if (r.kind !== "transfer" || !r.amount) form.tms.push({ err: "no parece una transferencia, o no leí el monto", name: f.name });
+      else form.tms.push({ amount: r.amount, conf: r.conf || "", sent: r.sent !== false, t: ymd(r.date) ? whenOf(r.date, r.time) : null, name: f.name });
+    } catch (e) { form.tms.push({ err: navigator.onLine ? "no se pudo leer" : "sin internet para descargar el lector", name: f.name }); }
+  }
+  applyTms();
+}
+function applyTms() {
+  const tms = form.tms || [], used = usedConfs(), ok = tms.filter(x => !x.err);
+  const dupe = x => x.conf && (used.has(x.conf) || tms.filter(y => y.conf === x.conf).length > 1);
+  const sent = ok.filter(x => x.sent && !dupe(x)), recv = ok.filter(x => !x.sent && !dupe(x));
+  $("tmsOut").innerHTML = tms.map((x, i) => `<div class="lot"><div>${x.err ? esc(x.name) + ": " + esc(x.err) : (x.sent ? "Pagaste " : "Te pagaron ") + esc(money(x.amount, "CUP transf."))}${x.conf ? `<div class="m">op. ${esc(x.conf)}${dupe(x) ? ' · <span class="bad">ya está anotada: no la sumo</span>' : ""}</div>` : (x.err ? "" : '<div class="m">sin número de operación</div>')}</div><button class="x" data-tmdel="${i}" aria-label="Quitar captura">×</button></div>`).join("");
+  form.tmSent = sent.map(x => x.conf).filter(Boolean); form.tmRecv = recv.map(x => x.conf).filter(Boolean);
+  if (sent.length || recv.length) { form.b = form.c = "CUPT"; if ($("dB")) $("dB").value = "CUPT"; if ($("dC")) $("dC").value = "CUPT"; }
+  const sp = sent.reduce((s, x) => s + x.amount, 0), rv = recv.reduce((s, x) => s + x.amount, 0);
+  if (sp > 0 && $("dPaid")) { $("dPaid").value = fmt(sp, 2); form.paidEd = true; form.q = ""; form.qAuto = false; if ($("dQ")) $("dQ").value = ""; }
+  if (rv > 0 && $("dGot")) { $("dGot").value = fmt(rv, 2); form.gotEd = true; }
+  const t0 = ok.map(x => x.t).filter(Boolean).sort()[0]; if (t0 && $("fT") && !form.tAuto) { const d0 = new Date(t0 - new Date(t0).getTimezoneOffset() * 60000).toISOString().slice(0, 16); $("fT").value = d0; form.tAuto = true; }
+  calcForm();
+}
 async function readTransfer(f) {
   const out = $("tmOut");
   try { applyTransfer(await OCR.read(f, m => { out.textContent = m; })); } catch (e) { out.textContent = "No se pudo leer. Escribe el monto a mano."; }
@@ -1344,6 +1371,7 @@ document.addEventListener("click", async e => {
     if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = `Vendiste ${fmt(qs, 2)} y te quedan ${fmt(+buy.getAmt - qs, 2)}: toca otra vez`; return; }
     t.disabled = true; try { await S.db.collection("ops").doc(sell.id).set(keepDoc(buy, sell)); } catch { t.textContent = "No se pudo cambiar"; } return;
   }
+  if (t.dataset.tmdel != null && form?.tms) { form.tms.splice(+t.dataset.tmdel, 1); if (!form.tms.some(x => !x.err && x.sent)) { form.paidEd = false; if ($("dPaid")) $("dPaid").value = ""; } if (!form.tms.some(x => !x.err && !x.sent)) { form.gotEd = false; if ($("dGot")) $("dGot").value = ""; } return applyTms(); }
   if (t.dataset.pcli) return openSheet(t.dataset.pcli, { who: t.dataset.pwho });
   if (t.dataset.curange) { form.range = t.dataset.curange; return drawForm(); }
   if (t.id === "cuCopy" || t.id === "cuShare") { const lc = (cfg().closes || {})[normW(form.who)] || 0, fr = form.range === "close" ? lc : form.range === "todo" ? 0 : form.range === "mes" ? new Date(monthStart() + "T00:00").getTime() : Date.now() - 7 * 864e5, txt = personText(form.who, fr); if (t.id === "cuShare") return shareText(txt, $("cuMsg")); try { await navigator.clipboard.writeText(txt); $("cuMsg").textContent = "Copiado."; } catch { $("cuMsg").textContent = "No se pudo copiar."; } return; }
@@ -1388,6 +1416,7 @@ document.addEventListener("change", async e => {
   if (el.id === "capIn" && el.files.length) return readCaptures([...el.files]);
   if (el.id === "upBackup" && el.files.length) return importBackup(el.files[0], el);
   if (el.id === "tmIn" && el.files.length) return readTransfer(el.files[0]);
+  if (el.id === "tmsIn" && el.files.length) { const fs = [...el.files]; el.value = ""; return readTmCaps(fs); }
   if (el.id === "cDate" && el.value) { form.day = el.value; return drawForm(); }
   if (el.id === "gSel") { form.agent = el.value; return drawForm(); }
   if (el.id === "goalIn") { const n = parseNum(el.value), next = { ...cfg(), goal: n > 0 ? n : null }; S.cfg = next; await saveCfg(next); return drawForm(); }
