@@ -54,6 +54,8 @@
       const d = dayOf(op.t), t = (tally[d] ||= { cupt: 0, usd: 0 });
       if (op.giveCur === "USD") { t.usd += +op.giveAmt; t.cupt += +op.getAmt; } else { t.cupt += +op.giveAmt; t.usd += +op.getAmt; }
     }
+    const pairedBuys = new Set();
+    for (const op of ops) for (const k of op.pick || []) if (String(k).startsWith("op:")) pairedBuys.add(k.slice(3));
     const cuptByDay = {};
     for (const d in tally) if (tally[d].usd > 0) cuptByDay[d] = tally[d].cupt / tally[d].usd;
     const rateOn = rateTable(ratesByDate, cuptByDay);
@@ -94,7 +96,8 @@
       // Lo que el cliente quedó debiendo no entra a la caja: se guarda aparte con su costo hasta que pague.
       if (sink && sink.cur === cur) { sink.items.push({ qty, cost, origin, src }); return; }
       flow(opId, cur, qty);
-      if (deficit[cur] > EPS) {
+      // Lo comprado en una compra y venta es para su venta: no tapa faltantes de antes (si no, la venta toma otro costo).
+      if (deficit[cur] > EPS && !pairedBuys.has(opId)) {
         const cover = Math.min(deficit[cur], qty), f = cover / qty;
         const part = scale(cost, f);
         if (!isSelf(part, cur, cover)) {
