@@ -153,7 +153,7 @@ function renderHome() {
   if (S.ops.length && !S.rates[t]) al.push(`<div class="alert"><span>Faltan las tasas de hoy<br><span class="muted">Sin ellas la ganancia y los totales no están al día</span></span><button class="mini" data-new="tasas">Poner tasas</button></div>`);
   const pay = payTotals();
   if (pay.length) al.push(`<div class="alert"><span>Debes a tus gestores<br><span class="muted">${S.calc.payables.length} Zelle sin pagarles</span></span><span style="display:grid;justify-items:end;gap:4px"><b class="num">${pay.map(([c, v]) => money(v, SHORT[c])).join(" + ")}</b><button class="mini" data-go="cajas">Ver</button></span></div>`);
-  const old = S.calc.recv.filter(z => Date.now() - z.t > 3 * 864e5);
+  const old = S.calc.recv.filter(z => !z.opening && Date.now() - z.t > 3 * 864e5);
   if (old.length) al.push(`<div class="alert"><span>${old.length} Zelle sin cobrar hace más de 3 días<br><span class="muted">${money(old.reduce((s, z) => s + z.left, 0), "USDT")} · el más viejo del ${esc(dayLabel(localDay(Math.min(...old.map(z => z.t)))).toLowerCase())}</span></span><button class="mini" data-new="contacto">Ver</button></div>`);
   const mins = cfg().mins || {};
   for (const c of E.CURS) if (+mins[c] > 0 && S.calc.balances[c] >= -1e-6 && S.calc.balances[c] < +mins[c]) al.push(`<div class="alert"><span>${esc(N[c])} por debajo del mínimo<br><span class="muted">Tu mínimo es ${fmt(+mins[c], 2)}</span></span><b class="num bad">${money(S.calc.balances[c], SHORT[c])}</b></div>`);
@@ -169,6 +169,8 @@ function renderHome() {
 }
 
 function opTitle(op) {
+  if (op.type === "zelle" && op.opening) return "Deuda del contacto al hacer el conteo " + money(+op.owed, "USDT");
+  if (op.type === "ajdeuda") return "Ajuste: el contacto debe " + money(+op.amt, "USDT") + " menos";
   if (op.type === "zelle") return "Zelle " + money(+op.amount, "USD");
   if (op.type === "pago") return "Pago del contacto " + money(+op.amt, op.cur || "USDT");
   if (op.kind === "clasica") return "Clásica " + fmt(+op.getAmt, 2) + " · pagaste " + money(+op.giveAmt, "USD");
@@ -179,7 +181,8 @@ function opTitle(op) {
 }
 function opMeta(op, r) {
   const bits = [timeLabel(op.t)];
-  if (op.type === "zelle") { const i = r.info[0]; bits.push(esc(gName(op.agentName)) + " " + fmt(+op.pct) + " %"); if (i) bits.push((op.later ? (S.calc.payables.some(d => d.opId === op.id) ? "le debes " : "le pagaste después ") : "pagaste ") + money(i.paid, i.pays)); const z = S.calc.recv.find(x => x.opId === op.id); bits.push(z ? "falta cobrar " + money(z.left, "USDT") : "cobrado"); if (op.conf) bits.push("conf. " + esc(op.conf)); }
+  if (op.type === "zelle" && op.opening) { const z = S.calc.recv.find(x => x.opId === op.id); bits.push(z ? "falta cobrar " + money(z.left, "USDT") : "cobrado"); }
+  else if (op.type === "zelle") { const i = r.info[0]; bits.push(esc(gName(op.agentName)) + " " + fmt(+op.pct) + " %"); if (i) bits.push((op.later ? (S.calc.payables.some(d => d.opId === op.id) ? "le debes " : "le pagaste después ") : "pagaste ") + money(i.paid, i.pays)); const z = S.calc.recv.find(x => x.opId === op.id); bits.push(z ? "falta cobrar " + money(z.left, "USDT") : "cobrado"); if (op.conf) bits.push("conf. " + esc(op.conf)); }
   if (op.type === "cambio") { const rate = +op.giveAmt / +op.getAmt >= 1 ? fmt(+op.giveAmt / +op.getAmt, 4) + " " + SHORT[op.giveCur] + " por " + SHORT[op.getCur] : fmt(+op.getAmt / +op.giveAmt, 4) + " " + SHORT[op.getCur] + " por " + SHORT[op.giveCur]; bits.push(rate); if (op.who) bits.push(esc(op.who)); }
   if (op.type === "pago" || op.type === "pagogestor") bits.push(r.info.filter(i => i.zelle).length + " Zelle cubiertos");
   if (op.note) bits.push(esc(op.note));
@@ -195,8 +198,8 @@ function profitCell(op, r) {
 }
 function opRow(op) {
   const r = S.calc.res[op.id] || { info: [], warn: [], usd: 0, genUSD: 0, profit: {} };
-  const ti = op.type === "zelle" ? ["inbox", "violet"] : op.type === "pago" ? ["coinCheck", "teal"] : op.type === "pagogestor" ? ["send", "blue"] : op.adj ? ["scale", "orange"] : op.kind === "clasica" ? ["card", "violet"] : op.type === "cambio" ? ["swap", "amber"] : op.dir === "out" ? ["minus", "red"] : ["plus", "green"];
-  return `<div class="op" data-id="${esc(op.id)}"><span class="tile sm tone-${ti[1]}">${ico(ti[0])}</span><div><div class="t">${esc(opTitle(op))}</div><div class="m">${opMeta(op, r)}</div></div><div class="p num">${profitCell(op, r)}</div>${r.warn.map(w => `<div class="w">${esc(w)}</div>`).join("")}${S.canWrite ? `<div class="acts"><button class="mini" data-rep="${esc(op.id)}">Repetir</button><button class="mini" data-edit="${esc(op.id)}">Editar</button><button class="mini danger" data-del="${esc(op.id)}">Borrar</button></div>` : ""}</div>`;
+  const ti = op.opening || op.type === "ajdeuda" ? ["coinCheck", "teal"] : op.type === "zelle" ? ["inbox", "violet"] : op.type === "pago" ? ["coinCheck", "teal"] : op.type === "pagogestor" ? ["send", "blue"] : op.adj ? ["scale", "orange"] : op.kind === "clasica" ? ["card", "violet"] : op.type === "cambio" ? ["swap", "amber"] : op.dir === "out" ? ["minus", "red"] : ["plus", "green"];
+  return `<div class="op" data-id="${esc(op.id)}"><span class="tile sm tone-${ti[1]}">${ico(ti[0])}</span><div><div class="t">${esc(opTitle(op))}</div><div class="m">${opMeta(op, r)}</div></div><div class="p num">${profitCell(op, r)}</div>${r.warn.map(w => `<div class="w">${esc(w)}</div>`).join("")}${S.canWrite ? `<div class="acts">${op.opening || op.type === "ajdeuda" ? "" : `<button class="mini" data-rep="${esc(op.id)}">Repetir</button><button class="mini" data-edit="${esc(op.id)}">Editar</button>`}<button class="mini danger" data-del="${esc(op.id)}">Borrar</button></div>` : ""}</div>`;
 }
 
 function renderBoxes() {
@@ -212,7 +215,7 @@ function renderBoxes() {
   $("payWrap").hidden = !gs.length;
   $("payList").innerHTML = gs.map(g => `<div class="lot"><div>${esc(gName(g.name))}<div class="m">${g.n} Zelle sin pagarle</div></div><div style="display:flex;align-items:center;gap:10px"><b class="num">${Object.entries(g.tot).map(([c, v]) => money(v, SHORT[c])).join(" + ")}</b><button class="mini" data-paygest="${esc(g.id)}">Pagar</button></div></div>`).join("");
   $("owedTot").textContent = money(S.calc.owedTotal, "USDT");
-  $("owedList").innerHTML = S.calc.recv.length ? S.calc.recv.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; return `<div class="lot"><div>Zelle ${money(z.amount, "USD")}<div class="m">${esc(dayLabel(localDay(z.t)))} · ${esc(gName(op.agentName))}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") : '<div class="empty">No te debe nada.</div>';
+  $("owedList").innerHTML = S.calc.recv.length ? S.calc.recv.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; return `<div class="lot"><div>${z.opening ? "Deuda del conteo" : "Zelle " + money(z.amount, "USD")}<div class="m">${esc(dayLabel(localDay(z.t)))}${z.opening ? "" : " · " + esc(gName(op.agentName))}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") : '<div class="empty">No te debe nada.</div>';
   $("lotsTitle").textContent = "Lotes de " + N[S.box];
   const lots = S.calc.lots[S.box] || [];
   $("lotsList").innerHTML = lots.length ? lots.map(l => `<div class="lot"><div>${money(l.qty, SHORT[S.box])}<div class="m">${esc(lotSrc(l))} · ${esc(dayLabel(localDay(l.t)))}</div></div><div class="num" style="text-align:end">${esc(costLabel(l))}</div></div>`).join("") : '<div class="empty">Sin lotes en esta caja.</div>';
@@ -347,6 +350,7 @@ function drawForm() {
     form.vals ||= {};
     p.innerHTML = head(first ? "Conteo inicial" : "Cuadrar con el dinero real") +
       `<p class="muted" style="margin:0 0 12px;font-size:14px">${first ? "Pon lo que tienes ahora en cada caja. Deja vacío lo que no tengas. Entra como dinero tuyo, no como ganancia." : "Cuenta el dinero real y escríbelo. Si no coincide con lo que dice la app, se anota un ajuste por la diferencia. Deja vacío lo que no contaste."}</p>` +
+      `<div class="grp">Te debe tu contacto</div><label class="f"><span style="display:flex;justify-content:space-between;gap:8px"><span>USDT que te debe por Zelle ya pagados</span>${first ? "" : `<span class="num">la app dice ${fmt(S.calc.owedTotal, 2)}</span>`}</span><input data-cnt="OWED" inputmode="decimal" value="${esc(form.vals.OWED ?? "")}" placeholder="${first ? "0" : esc(fmt(S.calc.owedTotal, 2))}"></label>` +
       GROUPS.map(([g, cs]) => `<div class="grp">${g}</div>` + cs.map(cc => `<label class="f"><span style="display:flex;justify-content:space-between;gap:8px"><span>${esc(N[cc])}</span>${first ? "" : `<span class="num">la app dice ${fmt(b[cc], 2)}</span>`}</span><input data-cnt="${cc}" inputmode="decimal" value="${esc(form.vals[cc] ?? "")}" placeholder="${first ? "0" : esc(fmt(b[cc], 2))}"></label>`).join("")).join("") +
       `<div class="sum" id="fSum"></div><div class="err" id="fErr"></div><button class="save" id="fSave">${first ? "Guardar conteo" : "Guardar cuadre"}</button>`;
   } else if (k === "cotizar") {
@@ -361,7 +365,7 @@ function drawForm() {
     const zs = S.calc.recv;
     p.innerHTML = head("Estado de cuenta del contacto") +
       `<div class="sum">Te debe<b class="num">${money(S.calc.owedTotal, "USDT")}</b><span class="muted">${zs.length} Zelle sin cobrar</span></div>` +
-      `<div class="stmt">${zs.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; const old = Date.now() - z.t > 3 * 864e5; return `<div class="lot"><div>${money(z.amount, "USD")}${op.conf ? " · " + esc(op.conf) : ""}<div class="m ${old ? "warnr" : ""}">${esc(dayLabel(localDay(z.t)))} · ${esc(gName(op.agentName))}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") || '<div class="empty">No te debe nada.</div>'}</div>` +
+      `<div class="stmt">${zs.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; const old = Date.now() - z.t > 3 * 864e5; return `<div class="lot"><div>${z.opening ? "Deuda del conteo" : money(z.amount, "USD")}${op.conf ? " · " + esc(op.conf) : ""}<div class="m ${old && !z.opening ? "warnr" : ""}">${esc(dayLabel(localDay(z.t)))}${z.opening ? "" : " · " + esc(gName(op.agentName))}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") || '<div class="empty">No te debe nada.</div>'}</div>` +
       (zs.length ? `<div class="two" style="margin-top:12px"><button class="chip" id="stCopy">Copiar</button><button class="chip" id="stShare">Mandar</button></div>` : "") + `<p class="muted" id="stMsg" style="font-size:14px"></p>` +
       (zs.length ? `<button class="save" data-new="pago" style="margin-top:8px">Anotar un pago</button>` : "");
   } else if (k === "gestor") {
@@ -547,7 +551,7 @@ function rateWarn(op) {
 /* ---------- 4. estado de cuenta del contacto ---------- */
 function contactoText() {
   const zs = S.calc.recv, lines = ["Zelle pendientes de pago (" + zs.length + ")", ""];
-  for (const z of zs) { const op = S.ops.find(o => o.id === z.opId) || {}; lines.push(`${localDay(z.t)} · ${money(z.amount, "USD")}${op.conf ? " · conf. " + op.conf : ""} · ${money(z.left, "USDT")}${z.left < z.owed - 1e-6 ? " (falta)" : ""}`); }
+  for (const z of zs) { const op = S.ops.find(o => o.id === z.opId) || {}; lines.push(`${localDay(z.t)} · ${z.opening ? "deuda anterior" : money(z.amount, "USD")}${op.conf ? " · conf. " + op.conf : ""} · ${money(z.left, "USDT")}${z.left < z.owed - 1e-6 ? " (falta)" : ""}`); }
   lines.push("", "Total: " + money(S.calc.owedTotal, "USDT"));
   return lines.join("\n");
 }
@@ -626,10 +630,10 @@ async function takeShared() {
 /* ---------- conteo y cuadre ---------- */
 function conteoDiffs() {
   const first = !S.ops.length, b = S.calc.balances, out = [];
-  for (const c of E.CURS) {
+  for (const c of [...E.CURS, "OWED"]) {
     const raw = form.vals[c]; if (raw == null || String(raw).trim() === "") continue;
     const n = parseNum(raw); if (!(n >= 0)) return { err: "Revisa el número de " + N[c] + "." };
-    const d = first ? n : Math.round((n - b[c]) * 100) / 100;
+    const d = first ? n : Math.round((n - (c === "OWED" ? S.calc.owedTotal : b[c])) * 100) / 100;
     if (Math.abs(d) >= 0.005) out.push([c, d]);
   }
   return { out, first };
@@ -640,8 +644,8 @@ function calcConteo() {
   if (r.err) { $("fSave").disabled = true; sum.innerHTML = ""; return; }
   $("fSave").disabled = !r.out.length;
   sum.innerHTML = !r.out.length ? `<span class="muted">${r.first ? "Escribe lo que tienes en al menos una caja." : "Todo coincide: no hay nada que ajustar."}</span>` :
-    r.first ? r.out.map(([c, d]) => `<span>${esc(N[c])}: <b class="num" style="display:inline;font-size:15px">${fmt(d, 2)}</b></span>`).join("") :
-    r.out.map(([c, d]) => `<span>${esc(N[c])}: <b class="num ${d < 0 ? "bad" : "good"}" style="display:inline;font-size:15px">${d > 0 ? "sobran " : "faltan "}${fmt(Math.abs(d), 2)}</b></span>`).join("") + `<span class="muted">Se anotan como ajuste, no como ganancia ni pérdida.</span>`;
+    r.first ? r.out.map(([c, d]) => `<span>${esc(N[c] || "Te debe el contacto")}: <b class="num" style="display:inline;font-size:15px">${fmt(d, 2)}</b></span>`).join("") :
+    r.out.map(([c, d]) => `<span>${esc(N[c] || "Te debe el contacto")}: <b class="num ${d < 0 ? "bad" : "good"}" style="display:inline;font-size:15px">${c === "OWED" ? (d > 0 ? fmt(d, 2) + " más" : fmt(-d, 2) + " menos") : (d > 0 ? "sobran " : "faltan ") + fmt(Math.abs(d), 2)}</b></span>`).join("") + `<span class="muted">Se anotan como ajuste, no como ganancia ni pérdida.</span>`;
 }
 async function saveConteo() {
   const r = conteoDiffs(); if (r.err || !r.out.length) return;
@@ -649,6 +653,7 @@ async function saveConteo() {
   try {
     const t = Date.now();
     for (const [i, [c, d]] of r.out.entries()) {
+      if (c === "OWED") { await S.db.collection("ops").doc(newId()).set(d > 0 ? { type: "zelle", opening: true, owed: d, t, created: t + i } : { type: "ajdeuda", amt: -d, t, created: t + i }); continue; }
       const doc = r.first ? { type: "aporte", dir: "in", cur: c, amt: d, note: "Conteo inicial", t, created: t + i } : { type: "aporte", dir: d > 0 ? "in" : "out", cur: c, amt: Math.abs(d), note: "Cuadre con el dinero real", adj: true, t, created: t + i };
       await S.db.collection("ops").doc(newId()).set(doc);
     }
@@ -662,7 +667,7 @@ function cierreData(day) {
   const prof = S.calc.attr.filter(x => x.day === day);
   const cat = {}; let tot = 0, miss = 0;
   for (const x of prof) { if (x.usd == null) { miss++; continue; } const k = catOf(x.origin); cat[k] = (cat[k] || 0) + x.usd; tot += x.usd; }
-  const z = ops.filter(o => o.type === "zelle"), zTot = z.reduce((s, o) => s + +o.amount, 0);
+  const z = ops.filter(o => o.type === "zelle" && !o.opening), zTot = z.reduce((s, o) => s + +o.amount, 0);
   const paidG = {}; for (const o of z) { const i = S.calc.res[o.id]?.info[0]; if (i && !o.later) paidG[i.pays] = (paidG[i.pays] || 0) + i.paid; }
   for (const o of ops.filter(o => o.type === "pagogestor")) paidG[o.cur] = (paidG[o.cur] || 0) + +o.amt;
   const cob = ops.filter(o => o.type === "pago").reduce((s, o) => s + +o.amt, 0);

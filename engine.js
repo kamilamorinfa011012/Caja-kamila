@@ -151,6 +151,16 @@
               addLot(op.getCur, share, { [key(op.getCur)]: share }, null, label, op.t, op.id, R);
             }
           }
+        } else if (op.type === "zelle" && op.opening) {
+          // Lo que el contacto ya te debía el día del conteo: no sale dinero de ninguna caja; se toma a costo 1 a 1.
+          const owed = +op.owed;
+          if (!(owed > 0)) throw new Error("monto");
+          r.info.push({ paid: 0, owed, pays: "USD", opening: true });
+          recv.push({ opId: op.id, owed, left: owed, cost: { USD: owed }, t: op.t, amount: owed, opening: true });
+        } else if (op.type === "ajdeuda") {
+          // Ajuste: el contacto debe menos de lo que decía la app. Baja la deuda sin mover cajas.
+          let rem = +op.amt;
+          for (const z of recv) { if (rem <= EPS) break; if (z.left <= EPS) continue; const part = Math.min(rem, z.left); z.left = r6(z.left - part); rem = r6(rem - part); }
         } else if (op.type === "zelle") {
           const amount = +op.amount, pct = +op.pct || 0, cpct = +op.cpct || 0, pays = op.pays || "USD";
           const paid = amount / (1 + pct / 100), owed = amount * (1 - cpct / 100);
