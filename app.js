@@ -40,7 +40,7 @@ const owedOf = (id, calc = S.calc) => calc.owedBy?.[id || ""] || 0;
 const ctSelect = (sel, withOwed) => contacts().length < 2 ? "" : `<label class="f"><span>Contacto</span><select id="fCt">${contacts().map(x => `<option value="${esc(x.id)}" ${x.id === (sel || "") ? "selected" : ""}>${esc(x.name)} · ${fmt(+x.pct || 0, 2)} %${withOwed ? " · debe " + fmt(owedOf(x.id), 2) : ""}</option>`).join("")}</select></label>`;
 
 /* ---------- carga ---------- */
-const APP_VER = 35;
+const APP_VER = 36;
 async function boot() {
   fillIcons();
   try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
@@ -192,6 +192,8 @@ function renderHome() {
   if (S.calc.cliRecv?.length) al.push(`<div class="alert"><span>Clientes que te deben<br><span class="muted">${[...new Set(S.calc.cliRecv.map(d => d.who))].slice(0, 3).map(esc).join(", ")}</span></span><button class="mini" data-new="clientes">Ver</button></div>`);
   if (S.calc.cliOwe?.length) al.push(`<div class="alert"><span>Le debes a clientes<br><span class="muted">${[...new Set(S.calc.cliOwe.map(d => d.who))].slice(0, 3).map(esc).join(", ")}</span></span><button class="mini" data-new="clientes">Ver</button></div>`);
   if (S.ops.some(o => localDay(o.t) === t && S.calc.res[o.id]?.missing && Object.keys(S.calc.res[o.id].profit || {}).includes("CUPT"))) al.push(`<div class="alert"><span>Falta la tasa de CUP por transferencia<br><span class="muted">Sin ella la ganancia en transferencia no se pasa a USD</span></span><button class="mini" data-new="tasas">Ponerla</button></div>`);
+  const sa = soldAllPairs();
+  if (sa.length) al.push(`<div class="alert"><span>${sa.length === 1 ? "1 compra y venta" : sa.length + " compras y ventas"} como “vendí todo”<br><span class="muted">¿Recuperaste lo mismo que pagaste y te quedaste la diferencia en ${esc(SHORT[sa[0][0].getCur])}?</span></span><span style="display:grid;gap:6px;justify-items:end"><button class="mini" data-fixall="1">Arreglar</button><button class="mini" data-fixall="0">Vendí todo</button></span></div>`);
   const pay = payTotals();
   if (pay.length) al.push(`<div class="alert"><span>Debes a tus gestores<br><span class="muted">${S.calc.payables.length} Zelle sin pagarles</span></span><span style="display:grid;justify-items:end;gap:4px"><b class="num">${pay.map(([c, v]) => money(v, SHORT[c])).join(" + ")}</b><button class="mini" data-go="cajas">Ver</button></span></div>`);
   const old = S.calc.recv.filter(z => !z.opening && Date.now() - z.t > 3 * 864e5);
@@ -257,6 +259,13 @@ function rowsHTML(list) {
   }
   return out.join("");
 }
+// Compras y ventas anotadas como "vendí todo" pagando y cobrando en la misma moneda.
+function soldAllPairs() {
+  const out = [];
+  for (const sell of S.ops) { if (sell.type !== "cambio" || !sell.pair || !(+sell.rate > 0) || sell.keepAll || !(sell.pick || []).includes("op:" + sell.pair)) continue; const buy = S.ops.find(o => o.id === sell.pair); if (!buy || buy.giveCur !== sell.getCur || Math.abs(+sell.giveAmt - +buy.getAmt) > 0.005 || +sell.getAmt - +buy.giveAmt <= 0.5) continue; out.push([buy, sell]); }
+  return out;
+}
+const keepDoc = (buy, sell) => { const { id, ...rest } = sell, got = +buy.giveAmt; return { ...rest, giveAmt: Math.round(got / +sell.rate * 1e6) / 1e6, getAmt: got, edited: Date.now() }; };
 function pairRow(buy, sell) {
   const rs = S.calc.res[sell.id] || { profit: {}, usd: 0, genUSD: 0, warn: [] }, A = SHORT[buy.getCur];
   const left = +buy.getAmt - +sell.giveAmt;
@@ -264,7 +273,7 @@ function pairRow(buy, sell) {
   const meta = [`${fmtR(+buy.giveAmt / +buy.getAmt)} → ${fmtR(+sell.getAmt / +sell.giveAmt)} ${esc(SHORT[sell.getCur])}`, who, left > 0.004 ? `te quedan ${money(left, A)}` : ""].filter(Boolean).join(" · ");
   return `<div class="op" data-id="${esc(sell.id)}"><span class="tile sm tone-amber">${ico("swap")}</span><div><div class="t">Compra y venta · ${money(+buy.getAmt, A)}</div><div class="m">${timeLabel(buy.t)} · ${meta}</div></div><div class="p num">${profitCell(sell, { ...rs, genUSD: 0 })}</div>` +
     `<div class="pairDetail">${opRow(buy)}${opRow(sell)}</div>` +
-    (S.canWrite ? `<div class="acts">${buy.giveCur === sell.getCur && Math.abs(+sell.getAmt - +buy.giveAmt) > 0.5 && +sell.rate > 0 ? `<button class="mini" data-keepfix="${esc(sell.id)}">Me quedé la diferencia en ${esc(A)}</button>` : ""}<button class="mini danger" data-delpair="${esc(buy.id)},${esc(sell.id)}">Borrar las dos</button><span class="muted" style="font-size:13px;align-self:center">Toca cada parte para editarla</span></div>` : "") + `</div>`;
+    (S.canWrite ? `<div class="acts">${buy.giveCur === sell.getCur && Math.abs(+sell.getAmt - +buy.giveAmt) > 0.5 && +sell.rate > 0 && Math.abs(+sell.giveAmt - +buy.getAmt) < 0.005 ? `<button class="mini" data-keepfix="${esc(sell.id)}">Me quedé la diferencia en ${esc(A)}</button>` : ""}<button class="mini danger" data-delpair="${esc(buy.id)},${esc(sell.id)}">Borrar las dos</button><span class="muted" style="font-size:13px;align-self:center">Toca cada parte para editarla</span></div>` : "") + `</div>`;
 }
 function opRow(op) {
   const r = S.calc.res[op.id] || { info: [], warn: [], usd: 0, genUSD: 0, profit: {} };
@@ -1265,11 +1274,16 @@ document.addEventListener("click", async e => {
     t.dataset.sure = "1"; t.textContent = "¿Seguro? Toca otra vez para borrar"; setTimeout(() => { if (t.isConnected) { delete t.dataset.sure; t.textContent = "Borrar"; } }, 4000); return;
   }
   if (t.id === "helpBtn") { const nb = [...document.querySelectorAll("#nav button")].find(b => b.dataset.go === "ajustes") || document.querySelectorAll("#nav button")[3]; nb?.click(); $("guide").open = true; setTimeout(() => $("guide").scrollIntoView({ block: "start", behavior: "smooth" }), 60); return; }
+  if (t.dataset.fixall) {
+    const keep = t.dataset.fixall === "1", sa = soldAllPairs(); t.disabled = true;
+    try { for (const [buy, sell] of sa) { const { id, ...rest } = sell; await S.db.collection("ops").doc(sell.id).set(keep ? keepDoc(buy, sell) : { ...rest, keepAll: true }); } snack(keep ? `Listo: ${sa.length} arregladas. La diferencia quedó en tu caja.` : "Entendido: se quedan como vendí todo."); } catch { t.disabled = false; t.textContent = "No se pudo"; }
+    return;
+  }
   if (t.dataset.keepfix) {
     const sell = S.ops.find(o => o.id === t.dataset.keepfix), buy = sell && S.ops.find(o => o.id === sell.pair); if (!sell || !buy) return;
     const got = +buy.giveAmt, qs = Math.round(got / +sell.rate * 1e6) / 1e6;
     if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = `Vendiste ${fmt(qs, 2)} y te quedan ${fmt(+buy.getAmt - qs, 2)}: toca otra vez`; return; }
-    t.disabled = true; const { id, ...rest } = sell; try { await S.db.collection("ops").doc(sell.id).set({ ...rest, giveAmt: qs, getAmt: got, edited: Date.now() }); } catch { t.textContent = "No se pudo cambiar"; } return;
+    t.disabled = true; try { await S.db.collection("ops").doc(sell.id).set(keepDoc(buy, sell)); } catch { t.textContent = "No se pudo cambiar"; } return;
   }
   if (t.dataset.card) return openSheet("tarjeta", { cur: t.dataset.card });
   if (t.dataset.crange) { form.range = t.dataset.crange; return drawForm(); }
