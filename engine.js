@@ -234,6 +234,11 @@
             }
           }
           recv.push({ opId: op.id, owed, left: owed, cost, t: op.t, amount, contact: ck(op) }); useCredit(recv[recv.length - 1]);
+        } else if (op.type === "deudagestor") {
+          // Lo que ya le debías a un gestor al contar (o un ajuste): no mueve ninguna caja.
+          const amt = +op.amt, cur = op.cur || "USD";
+          if (amt > 0) payables.push({ opId: op.id, agentId: op.agentId || "", name: op.agentName || "", pays: cur, owed: amt, left: amt, t: op.t, amount: 0, opening: true });
+          else { let rem = -amt; for (const d of payables) { if (rem <= EPS) break; if (d.left <= EPS || d.agentId !== (op.agentId || "")) continue; const part = Math.min(rem, d.left); d.left = r6(d.left - part); rem = r6(rem - part); } }
         } else if (op.type === "pagogestor") {
           const amt = +op.amt, cur = op.cur || "USD";
           if (!(amt > 0)) throw new Error("monto");

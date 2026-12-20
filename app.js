@@ -40,7 +40,7 @@ const owedOf = (id, calc = S.calc) => calc.owedBy?.[id || ""] || 0;
 const ctSelect = (sel, withOwed) => contacts().length < 2 ? "" : `<label class="f"><span>Contacto</span><select id="fCt">${contacts().map(x => `<option value="${esc(x.id)}" ${x.id === (sel || "") ? "selected" : ""}>${esc(x.name)} · ${fmt(+x.pct || 0, 2)} %${withOwed ? " · debe " + fmt(owedOf(x.id), 2) : ""}</option>`).join("")}</select></label>`;
 
 /* ---------- carga ---------- */
-const APP_VER = 36;
+const APP_VER = 37;
 async function boot() {
   fillIcons();
   try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
@@ -216,6 +216,7 @@ function renderHome() {
 
 function opTitle(op) {
   if (op.type === "zelle" && op.opening) return "Deuda de " + ctName(op.contact) + " al hacer el conteo " + money(+op.owed, "USDT");
+  if (op.type === "deudagestor") return (+op.amt > 0 ? "Deuda con " + gName(op.agentName) + " al contar " : "Ajuste: le debes a " + gName(op.agentName) + " ") + money(Math.abs(+op.amt), SHORT[op.cur] || op.cur) + (+op.amt > 0 ? "" : " menos");
   if (op.type === "ajdeuda") return "Ajuste: " + ctName(op.contact) + " debe " + money(+op.amt, "USDT") + " menos";
   if (op.type === "zelle") return "Zelle " + money(+op.amount, "USD");
   if (op.type === "pago") return "Pago de " + ctName(op.contact) + " " + money(+op.amt, op.cur || "USDT");
@@ -277,8 +278,8 @@ function pairRow(buy, sell) {
 }
 function opRow(op) {
   const r = S.calc.res[op.id] || { info: [], warn: [], usd: 0, genUSD: 0, profit: {} };
-  const ti = op.type === "gasto" ? ["receipt", "red"] : op.type === "cobrocli" || op.type === "pagocli" ? ["users", "sky"] : op.opening || op.type === "ajdeuda" ? ["coinCheck", "teal"] : op.type === "zelle" ? ["zel", "purple"] : op.type === "pago" ? ["coinCheck", "teal"] : op.type === "pagogestor" ? ["send", "blue"] : op.adj ? ["scale", "orange"] : op.kind === "clasica" ? ["card", "rose"] : op.type === "cambio" ? ["swap", "amber"] : op.dir === "out" ? ["minus", "red"] : ["plus", "green"];
-  return `<div class="op" data-id="${esc(op.id)}"><span class="tile sm tone-${ti[1]}">${ico(ti[0])}</span><div><div class="t">${esc(opTitle(op))}</div><div class="m">${opMeta(op, r)}</div></div><div class="p num">${profitCell(op, r)}</div>${r.warn.filter(w => !(initMode() && /^No había|más de lo que debía/.test(w))).map(w => `<div class="w">${esc(w)}</div>`).join("")}${S.canWrite ? `<div class="acts">${op.opening || op.type === "ajdeuda" ? "" : `<button class="mini" data-rep="${esc(op.id)}">Repetir</button><button class="mini" data-edit="${esc(op.id)}">Editar</button>`}<button class="mini danger" data-del="${esc(op.id)}">Borrar</button></div>` : ""}</div>`;
+  const ti = op.type === "gasto" ? ["receipt", "red"] : op.type === "cobrocli" || op.type === "pagocli" ? ["users", "sky"] : op.opening || op.type === "ajdeuda" || op.type === "deudagestor" ? ["coinCheck", "teal"] : op.type === "zelle" ? ["zel", "purple"] : op.type === "pago" ? ["coinCheck", "teal"] : op.type === "pagogestor" ? ["send", "blue"] : op.adj ? ["scale", "orange"] : op.kind === "clasica" ? ["card", "rose"] : op.type === "cambio" ? ["swap", "amber"] : op.dir === "out" ? ["minus", "red"] : ["plus", "green"];
+  return `<div class="op" data-id="${esc(op.id)}"><span class="tile sm tone-${ti[1]}">${ico(ti[0])}</span><div><div class="t">${esc(opTitle(op))}</div><div class="m">${opMeta(op, r)}</div></div><div class="p num">${profitCell(op, r)}</div>${r.warn.filter(w => !(initMode() && /^No había|más de lo que debía/.test(w))).map(w => `<div class="w">${esc(w)}</div>`).join("")}${S.canWrite ? `<div class="acts">${op.opening || op.type === "ajdeuda" || op.type === "deudagestor" ? "" : `<button class="mini" data-rep="${esc(op.id)}">Repetir</button><button class="mini" data-edit="${esc(op.id)}">Editar</button>`}<button class="mini danger" data-del="${esc(op.id)}">Borrar</button></div>` : ""}</div>`;
 }
 
 function renderBoxes() {
@@ -437,6 +438,7 @@ function drawForm() {
     p.innerHTML = head(first ? "Conteo inicial" : "Cuadrar con el dinero real") +
       `<p class="muted" style="margin:0 0 12px;font-size:14px">${late ? "Cuenta lo que tienes ahora en cada caja. La app descuenta lo que anotaste antes y calcula con cuánto empezaste; ese saldo se pone antes de tu primera operación. Entra como dinero tuyo, no como ganancia." : first ? "Pon lo que tienes ahora en cada caja. Deja vacío lo que no tengas. Entra como dinero tuyo, no como ganancia." : "Cuenta el dinero real y escríbelo. Si no coincide con lo que dice la app, se anota un ajuste por la diferencia. Deja vacío lo que no contaste."}</p>` +
       `<div class="grp">${contacts().length > 1 ? "Te deben tus contactos" : "Te debe tu contacto"}</div>` + contacts().map(x => { const k2 = "OWED:" + x.id, net = owedOf(x.id) - (S.calc.creditBy?.[x.id] || 0); return `<label class="f"><span style="display:flex;justify-content:space-between;gap:8px"><span>${contacts().length > 1 ? esc(x.name) + ": USDT que te debe ahora" : "USDT que te debe ahora por Zelle"}</span>${first && !late ? "" : `<span class="num">${net < -0.004 ? "te pagó de más " + fmt(-net, 2) : "la app dice " + fmt(net, 2)}</span>`}</span><input data-cnt="${esc(k2)}" inputmode="decimal" value="${esc(form.vals[k2] ?? "")}" placeholder="${first ? "0" : esc(fmt(Math.max(net, 0), 2))}"></label>`; }).join("") +
+      (c.agents.length ? `<div class="grp">Le debes a tus gestores</div>` + c.agents.map(g => { const k2 = "GEST:" + g.id, owed = gOwed(g.id); return `<label class="f"><span style="display:flex;justify-content:space-between;gap:8px"><span>${esc(g.name)}: ${esc(SHORT[g.pays || "USD"] || g.pays)} que le debes ahora</span>${first && !late ? "" : `<span class="num">la app dice ${fmt(owed, 2)}</span>`}</span><input data-cnt="${esc(k2)}" inputmode="decimal" value="${esc(form.vals[k2] ?? "")}" placeholder="${first ? "0" : esc(fmt(owed, 2))}"></label>`; }).join("") : "") +
       GROUPS.map(([g, cs]) => `<div class="grp">${g}</div>` + cs.map(cc => `<label class="f"><span style="display:flex;justify-content:space-between;gap:8px"><span>${esc(N[cc])}</span>${first && !late ? "" : `<span class="num">${late ? "anotado hoy" : "la app dice"} ${fmtC(b[cc], cc)}</span>`}</span><input data-cnt="${cc}" inputmode="decimal" value="${esc(form.vals[cc] ?? "")}" placeholder="${first ? "0" : esc(fmtC(b[cc], cc))}"></label>`).join("")).join("") +
       `<div class="sum" id="fSum"></div><div class="err" id="fErr"></div><button class="save" id="fSave">${first ? "Guardar conteo" : "Guardar cuadre"}</button>`;
   } else if (k === "doble") {
@@ -832,6 +834,7 @@ const GASTOS = ["Saldo y datos", "Transporte", "Mensajería", "Comisiones", "Com
 
 /* ---------- gestores: deudas ---------- */
 function payTotals() { const t = {}; for (const d of S.calc.payables) t[d.pays] = (t[d.pays] || 0) + d.left; return Object.entries(t); }
+const gOwed = id => (S.calc?.payables || []).filter(d => d.agentId === id).reduce((s, d) => s + d.left, 0);
 function owedTo(id) { const ds = (S.calc?.payables || []).filter(d => d.agentId === id); const cur = ds[0]?.pays || ""; return { amt: ds.filter(d => d.pays === cur).reduce((s, d) => s + d.left, 0), cur }; }
 
 /* ---------- editar ---------- */
@@ -999,11 +1002,11 @@ const initMode = () => !S.ops.some(o => o.init || (o.type === "aporte" && o.note
 const physical = () => Object.fromEntries(E.CURS.map(c => [c, (S.calc.balances[c] || 0) + (S.calc.reserved?.[c] || 0)]));
 function conteoDiffs() {
   const first = initMode(), late = first && S.ops.length > 0, b = physical(), out = [], neg = [];
-  for (const c of [...E.CURS, ...contacts().map(x => "OWED:" + x.id)]) {
+  for (const c of [...E.CURS, ...contacts().map(x => "OWED:" + x.id), ...cfg().agents.map(g => "GEST:" + g.id)]) {
     const raw = form.vals[c]; if (raw == null || String(raw).trim() === "") continue;
     const n = parseNum(raw); if (!(n >= 0)) return { err: "Revisa el número de " + N[c] + "." };
-    const d = first && !late ? n : Math.round((n - (c.startsWith("OWED:") ? owedOf(c.slice(5)) - (S.calc.creditBy?.[c.slice(5)] || 0) : b[c])) * 100) / 100;
-    if (late && d < -0.004) { neg.push([c, d]); continue; }
+    const d = first && !late ? n : Math.round((n - (c.startsWith("OWED:") ? owedOf(c.slice(5)) - (S.calc.creditBy?.[c.slice(5)] || 0) : c.startsWith("GEST:") ? gOwed(c.slice(5)) : b[c])) * 100) / 100;
+    if (late && d < -0.004 && !c.startsWith("GEST:")) { neg.push([c, d]); continue; }
     if (Math.abs(d) >= 0.005) out.push([c, d]);
   }
   return { out, first, late, neg };
@@ -1013,12 +1016,12 @@ function calcConteo() {
   $("fErr").textContent = r.err || "";
   if (r.err) { $("fSave").disabled = true; sum.innerHTML = ""; return; }
   $("fSave").disabled = !r.out.length;
-  const negTxt = (r.neg || []).map(([c, d]) => `<span class="warnr">${esc(N[c] || "Te debe " + ctName(c.slice(5)))}: con lo anotado tendrías ${fmt(-d, 2)} más de lo que contaste. Revisa las operaciones de esa caja.</span>`).join("");
-  if (r.late && r.out.length) { sum.innerHTML = `<span class="muted">Empezaste con:</span>` + r.out.map(([c, d]) => `<span>${esc(N[c] || "Te debe " + ctName(c.slice(5)))}: <b class="num" style="display:inline;font-size:15px">${fmt(d, 2)}</b></span>`).join("") + negTxt; return; }
+  const negTxt = (r.neg || []).map(([c, d]) => `<span class="warnr">${esc(N[c] || (c.startsWith("GEST:") ? "Lo que le debías a " + gName((cfg().agents.find(x => x.id === c.slice(5)) || {}).name) : "Lo que te debía " + ctName(c.slice(5))))}: con lo anotado tendrías ${fmt(-d, 2)} más de lo que contaste. Revisa las operaciones de esa caja.</span>`).join("");
+  if (r.late && r.out.length) { sum.innerHTML = `<span class="muted">Empezaste con:</span>` + r.out.map(([c, d]) => `<span>${esc(N[c] || (c.startsWith("GEST:") ? "Lo que le debías a " + gName((cfg().agents.find(x => x.id === c.slice(5)) || {}).name) : "Lo que te debía " + ctName(c.slice(5))))}: <b class="num" style="display:inline;font-size:15px">${fmt(d, 2)}</b></span>`).join("") + negTxt; return; }
   if (negTxt && !r.out.length) { sum.innerHTML = negTxt; return; }
   sum.innerHTML = !r.out.length ? `<span class="muted">${r.first ? "Escribe lo que tienes en al menos una caja." : "Todo coincide: no hay nada que ajustar."}</span>` :
-    r.first ? r.out.map(([c, d]) => `<span>${esc(N[c] || "Te debe " + ctName(c.slice(5)))}: <b class="num" style="display:inline;font-size:15px">${fmt(d, 2)}</b></span>`).join("") :
-    r.out.map(([c, d]) => `<span>${esc(N[c] || "Te debe " + ctName(c.slice(5)))}: <b class="num ${d < 0 ? "bad" : "good"}" style="display:inline;font-size:15px">${c.startsWith("OWED:") ? (d > 0 ? fmt(d, 2) + " más" : fmt(-d, 2) + " menos") : (d > 0 ? "sobran " : "faltan ") + fmt(Math.abs(d), 2)}</b></span>`).join("") + `<span class="muted">Se anotan como ajuste, no como ganancia ni pérdida.</span>`;
+    r.first ? r.out.map(([c, d]) => `<span>${esc(N[c] || (c.startsWith("GEST:") ? "Lo que le debías a " + gName((cfg().agents.find(x => x.id === c.slice(5)) || {}).name) : "Lo que te debía " + ctName(c.slice(5))))}: <b class="num" style="display:inline;font-size:15px">${fmt(d, 2)}</b></span>`).join("") :
+    r.out.map(([c, d]) => `<span>${esc(N[c] || (c.startsWith("GEST:") ? "Lo que le debías a " + gName((cfg().agents.find(x => x.id === c.slice(5)) || {}).name) : "Lo que te debía " + ctName(c.slice(5))))}: <b class="num ${d < 0 ? "bad" : "good"}" style="display:inline;font-size:15px">${c.startsWith("OWED:") || c.startsWith("GEST:") ? (d > 0 ? fmt(d, 2) + " más" : fmt(-d, 2) + " menos") : (d > 0 ? "sobran " : "faltan ") + fmt(Math.abs(d), 2)}</b></span>`).join("") + `<span class="muted">Se anotan como ajuste, no como ganancia ni pérdida.</span>`;
 }
 async function saveConteo() {
   const r = conteoDiffs(); if (r.err || !r.out.length) return;
@@ -1026,6 +1029,7 @@ async function saveConteo() {
   try {
     const t = r.late ? Math.min(...S.ops.map(o => o.t)) - 60000 : Date.now();
     for (const [i, [c, d]] of r.out.entries()) {
+      if (c.startsWith("GEST:")) { const g = cfg().agents.find(x => x.id === c.slice(5)) || {}; await S.db.collection("ops").doc(newId()).set({ type: "deudagestor", agentId: g.id, agentName: g.name, cur: g.pays || "USD", amt: d, t: d > 0 ? t : Date.now(), created: (d > 0 ? t : Date.now()) + i, init: r.first || undefined }); continue; }
       if (c.startsWith("OWED:")) { const contact = c.slice(5) || undefined; await S.db.collection("ops").doc(newId()).set(d > 0 ? { type: "zelle", opening: true, contact, owed: d, t, created: t + i, init: r.first || undefined } : { type: "ajdeuda", contact, amt: -d, t, created: t + i }); continue; }
       const doc = r.first ? { type: "aporte", dir: "in", cur: c, amt: d, note: "Conteo inicial", init: true, t, created: t + i } : { type: "aporte", dir: d > 0 ? "in" : "out", cur: c, amt: Math.abs(d), note: "Cuadre con el dinero real", adj: true, t, created: t + i };
       await S.db.collection("ops").doc(newId()).set(doc);
