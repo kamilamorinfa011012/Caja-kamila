@@ -538,7 +538,10 @@ function calcQuote() {
 function readDoble() {
   const v = id => ($(id)?.value ?? "");
   Object.assign(form, { a: v("dA"), b: v("dB"), c: v("dC"), q: v("dQ"), br: v("dBr"), sr: v("dSr"), ws: v("dWs"), wb: v("dWb") });
-  const q = parseNum(form.q), br = parseNum(form.br), sr = parseNum(form.sr);
+  let q = parseNum(form.q); const br = parseNum(form.br), sr = parseNum(form.sr);
+  // Si escribiste cuánto pagaste en total y no la cantidad, la cantidad sale del total ÷ precio.
+  if (!(q > 0) && form.paidEd && parseNum(v("dPaid")) > 0 && br > 0) { q = Math.round(parseNum(v("dPaid")) / br * 100) / 100; form.qAuto = true; }
+  if (form.qAuto && $("dQ") && q > 0) $("dQ").value = fmt(q, 2);
   // El total manda si lo escribiste tú (por el redondeo de la cantidad); si no, se calcula.
   let paid = q * br, got = q * sr;
   if (form.paidEd && parseNum(v("dPaid")) > 0) paid = parseNum(v("dPaid")); else if ($("dPaid") && paid > 0) $("dPaid").value = fmt(paid, 2);
@@ -547,14 +550,17 @@ function readDoble() {
   return { q, br: form.paidEd && q > 0 ? paid / q : br, sr: form.gotEd && q > 0 ? got / q : sr, paid, got };
 }
 function calcDoble() {
-  const d = readDoble(), sum = $("fSum"), err = !(d.q > 0) ? "Pon cuánto compraste." : !(d.br > 0) ? "Pon a cuánto compraste." : !(d.sr > 0) ? "Pon a cuánto vendiste." : form.a === form.b || form.a === form.c ? "Elige monedas distintas a lo que compras." : "";
+  const d = readDoble(), sum = $("fSum"), rev = (form.a === "CUP" || form.a === "CUPT") && form.b !== "CUP" && form.b !== "CUPT";
+  if (rev) { $("fSave").disabled = true; sum.innerHTML = `<span class="warnr">Parece que está al revés: en “Qué” va lo que compraste (por ejemplo USDT) y en “Pago con” el CUP con que lo pagaste.</span><button class="chip" id="dSwap" style="margin-top:6px">Darle la vuelta</button>`; return; }
+  const err = !(d.q > 0) ? "Pon cuánto compraste." : !(d.br > 0) ? "Pon a cuánto compraste." : !(d.sr > 0) ? "Pon a cuánto vendiste." : form.a === form.b || form.a === form.c ? "Elige monedas distintas a lo que compras." : "";
   $("fSave").disabled = !!err;
   if (err) { sum.innerHTML = `<span class="muted">${err}</span>`; return; }
   const R = E.rateTable(S.rates)(today()), uv = (cur, x) => (R && R.USD && R[cur] ? x * R[cur] / R.USD : null);
   const pu = form.b === "USD" ? d.paid : uv(form.b, d.paid), gu = form.c === "USD" ? d.got : uv(form.c, d.got);
   const prof = pu != null && gu != null ? gu - pu : null;
   sum.innerHTML = `Pagaste<b class="num" style="font-size:20px">${money(d.paid, SHORT[form.b])}</b>Te pagaron<b class="num" style="font-size:20px">${money(d.got, SHORT[form.c])}</b>` +
-    (prof != null ? `Ganancia<b class="num ${prof < 0 ? "bad" : "good"}">${prof >= 0 ? "+" : ""}${usd(prof)}</b>` : `<span class="muted">La ganancia se calcula con las tasas de hoy; ponlas para verla.</span>`) +
+    (form.b === form.c || (["CUP", "CUPT"].includes(form.b) && ["CUP", "CUPT"].includes(form.c)) ? `Diferencia<b class="num ${d.got - d.paid < 0 ? "bad" : "good"}" style="font-size:20px">${d.got - d.paid >= 0 ? "+" : ""}${money(d.got - d.paid, SHORT[form.c])}</b>` : "") +
+    (prof != null ? `Ganancia<b class="num ${prof < 0 ? "bad" : "good"}">${prof >= 0 ? "+" : ""}${usd(prof)}</b>` : `<span class="muted">${["CUP", "CUPT"].includes(form.b) && form.b !== form.c ? "Para pasarla a USD falta la tasa de CUP por transferencia de hoy (en Tasas de hoy)." : "La ganancia en USD se calcula con las tasas de hoy; ponlas para verla."}</span>`) +
     (form.b === form.c ? "" : `<span class="muted">Si pagas y cobras en monedas distintas, la ganancia usa las tasas de hoy.</span>`);
 }
 async function saveDoble() {
@@ -1062,6 +1068,7 @@ document.addEventListener("click", async e => {
   if (t.dataset.edit) return openEdit(t.dataset.edit);
   if (t.dataset.todoble) { readForm(); const q = { a: form.getCur === "USD" ? form.giveCur : form.getCur, q: form.getAmt || undefined, ws: form.who || undefined }; return openSheet("doble", q); }
   if (t.dataset.tosimple) return openSheet("cambio");
+  if (t.id === "dSwap") { readDoble(); const pb = parseNum(form.br), tot = parseNum(form.q); Object.assign(form, { a: form.b, b: form.a, q: pb > 0 && tot > 0 ? fmt(tot / pb, 2) : "", paid: tot > 0 ? fmt(tot, 2) : "", paidEd: tot > 0, qAuto: false }); if (form.c === form.a) form.c = form.b; return drawForm(); }
   if (t.dataset.pend !== undefined) { form.pend = t.dataset.pend || ""; readForm(); return drawForm(); }
   if (t.dataset.cli) return openSheet(t.dataset.cli, { who: t.dataset.who });
   if (t.id === "snackMsg") return shareText(t.dataset.msg, null).then(() => { $("snack").hidden = true; });
@@ -1116,7 +1123,8 @@ document.addEventListener("input", e => {
   if (el.id === "fWho") suggestRate();
   if (el.id === "dPaid") form.paidEd = !!el.value.trim();
   if (el.id === "dGot") form.gotEd = !!el.value.trim();
-  if (el.id === "dQ" || el.id === "dBr") form.paidEd = false;
+  if (el.id === "dQ") { form.paidEd = false; form.qAuto = false; }
+  if (el.id === "dBr" && !form.qAuto) form.paidEd = false;
   if (el.id === "dQ" || el.id === "dSr") form.gotEd = false;
   if (form && $("pane").contains(el)) calcForm();
 });
