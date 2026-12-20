@@ -380,6 +380,7 @@ function drawForm() {
       `<label class="f"><span>Le compré a</span><input id="dWs" list="whoList2" value="${esc(form.ws ?? "")}" placeholder="opcional"></label>` +
       `<div class="grp">Vendo</div><label class="f"><span>Cuánto vendí</span><input id="dQs" inputmode="decimal" value="${esc(form.qs ?? "")}" placeholder="todo lo que compré"></label><div class="two"><label class="f"><span>Me pagan en</span><select id="dC">${curOpts(form.c)}</select></label><label class="f"><span>Precio por 1</span><input id="dSr" inputmode="decimal" value="${esc(form.sr ?? "")}" placeholder="1,03 o 1180"></label></div>` +
       `<label class="f"><span>Me pagaron en total</span><input id="dGot" inputmode="decimal" value="${esc(form.got ?? "")}" placeholder="se calcula solo; cámbialo si fue otro"></label>` +
+      `<button class="chip" id="dSame" style="margin:-4px 0 12px">Recuperé lo mismo que pagué</button>` +
       `<label class="f"><span>Le vendí a</span><input id="dWb" list="whoList2" value="${esc(form.wb ?? "")}" placeholder="opcional"><datalist id="whoList2">${[...new Set(S.ops.map(o => o.who).filter(Boolean))].map(w => `<option value="${esc(w)}">`).join("")}</datalist></label>` +
       when(form.tv) + `<div class="sum" id="fSum"></div><div class="err" id="fErr"></div><button class="save" id="fSave">Guardar compra y venta</button>`;
   } else if (k === "gasto") {
@@ -544,7 +545,10 @@ function readDoble() {
   if (form.qAuto && $("dQ") && q > 0) $("dQ").value = fmt(q, 2);
   // El total manda si lo escribiste tú (por el redondeo de la cantidad); si no, se calcula.
   // Se puede vender solo una parte: lo demás se queda en la caja.
-  const qs0 = parseNum(form.qs), qs = qs0 > 0 ? qs0 : q;
+  // Si no sabes cuánto vendiste pero sí cuánto te pagaron, la cantidad vendida sale del total ÷ precio.
+  const qs0 = parseNum(form.qs), gotIn = parseNum(v("dGot"));
+  let qs = qs0 > 0 ? qs0 : q;
+  if (!(qs0 > 0) && form.gotEd && gotIn > 0 && sr > 0) qs = Math.min(q, Math.round(gotIn / sr * 1e6) / 1e6);
   let paid = q * br, got = qs * sr;
   if (form.paidEd && parseNum(v("dPaid")) > 0) paid = parseNum(v("dPaid")); else if ($("dPaid") && paid > 0) $("dPaid").value = fmt(paid, 2);
   if (form.gotEd && parseNum(v("dGot")) > 0) got = parseNum(v("dGot")); else if ($("dGot") && got > 0) $("dGot").value = fmt(got, 2);
@@ -1072,6 +1076,7 @@ document.addEventListener("click", async e => {
   if (t.dataset.edit) return openEdit(t.dataset.edit);
   if (t.dataset.todoble) { readForm(); const q = { a: form.getCur === "USD" ? form.giveCur : form.getCur, q: form.getAmt || undefined, ws: form.who || undefined }; return openSheet("doble", q); }
   if (t.dataset.tosimple) return openSheet("cambio");
+  if (t.id === "dSame") { const d0 = readDoble(); if (d0.paid > 0) { $("dGot").value = fmt(d0.paid, 2); $("dQs").value = ""; form.qs = ""; form.gotEd = true; } return calcForm(); }
   if (t.id === "dSwap") { readDoble(); const pb = parseNum(form.br), tot = parseNum(form.q); Object.assign(form, { a: form.b, b: form.a, q: pb > 0 && tot > 0 ? fmt(tot / pb, 2) : "", paid: tot > 0 ? fmt(tot, 2) : "", paidEd: tot > 0, qAuto: false }); if (form.c === form.a) form.c = form.b; return drawForm(); }
   if (t.dataset.pend !== undefined) { form.pend = t.dataset.pend || ""; readForm(); return drawForm(); }
   if (t.dataset.cli) return openSheet(t.dataset.cli, { who: t.dataset.who });
