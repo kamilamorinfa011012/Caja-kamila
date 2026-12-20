@@ -630,7 +630,7 @@ async function takeShared() {
 }
 
 /* ---------- dictado ---------- */
-const SAY_EX = ["zelle 104 Dario", "zelle 52 Ana le debo", "me pagó 300 usdt el contacto", "vendí 100 usdt a 1,03 a Pedro", "compré 200 usdt a 1,02", "cambié 100 dólares por 49 mil pesos", "vendí 200 usd a 520 por transferencia", "recogí 500 clásica", "pagué a Dario 100", "entrada 1000 usd", "saqué 50 dólares"];
+const SAY_EX = ["zelle 104 Dario", "sele de 52 Ana fiado", "me llegaron 300 usdt", "vendí 100 usdt a 1,03 a Pedro", "vendí 200 usdt al 3 %", "compré 200 usdt a 1,02", "cambié 100 fulas por 49 mil pesos", "vendí 200 usd a 520 por transferencia", "cogí 500 clásica", "le di a Dario 100", "puse 1000 usd", "saqué 2 mil pesos"];
 function runSay(text) {
   const msg = $("sayMsg"), r = window.Say && Say.parse(text, cfg().agents);
   if (!String(text || "").trim()) return;

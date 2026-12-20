@@ -1,15 +1,50 @@
 // Dictado: entiende frases cortas en español y dice qué formulario abrir y con qué datos.
 (function (root) {
   const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!]/g, " ").replace(/\s+/g, " ").trim();
+  // Diccionario de monedas: nombres, siglas, jerga cubana y cómo suelen salir al dictar.
   const CUR = [
-    [/\b(cup|cups)\s*(de\s*)?(transferencia|transfer|transf)\b|\btransferencia(s)?\b|\btransfer\b/, "CUPT"],
-    [/\busdt\b|\btether\b|\bteter\b|\bu s d t\b/, "USDT"],
-    [/\busdc\b|\bu s d c\b/, "USDC"],
-    [/\bclasica(s)?\b/, "CLA"],
-    [/\beur(os?)?\b|\beuro(s)?\b/, "EUR"],
-    [/\busd\b|\bdolar(es)?\b|\bfula(s)?\b|\bverdes?\b/, "USD"],
-    [/\bcup\b|\bpesos?\b|\bmoneda nacional\b|\bmn\b/, "CUP"],
+    [/\b(cup|cups|pesos?|baros?|varos?|moneda nacional)\s*(de\s*|por\s*|en\s*)?(transferencia|transfer|transf|tarjeta|banco)\b|\btransferencias?\b|\btransfer\b|\btransfermovil\b|\benzona\b|\bpor banco\b/, "CUPT"],
+    [/\busdt\b|\busdts\b|\btether\b|\bteter\b|\btider\b|\bthether\b|\bu ?s ?d ?t\b|\bu ese de te\b|\bbep ?20\b|\bbinance\b|\bcripto\b|\bcriptos\b/, "USDT"],
+    [/\busdc\b|\bu ?s ?d ?c\b|\bu ese de ce\b|\bpolygon\b|\bpoligon\b/, "USDC"],
+    [/\bclasicas?\b|\bcla\b|\btarjeta clasica\b/, "CLA"],
+    [/\beur\b|\beuros?\b|\beuritos?\b/, "EUR"],
+    [/\busd\b|\bdolar(es)?\b|\bdolarito(s)?\b|\bdola\b|\bfulas?\b|\bverdes?\b|\bverdecitos?\b|\bdollars?\b/, "USD"],
+    [/\bcup\b|\bpesos?( cubanos?)?\b|\bmoneda nacional\b|\bmn\b|\bbaros?\b|\bvaros?\b|\bcubanos\b/, "CUP"],
   ];
+  // Palabras de cada operación, incluidas formas habladas y errores típicos del dictado.
+  const W = {
+    zelle: /\b(zelle|zeles|zelles|zel|zell|zeli|sele|seles|cele|celes|sel|zelly|selly|celly)\b/,
+    contacto: /\b(contacto|el de alla|el de miami|el de eeuu|el de estados unidos|el yuma|el socio de alla)\b|\bme (pago|pagaron|mando|mandaron|envio|enviaron|llego|llegaron|cayo|cayeron|entro|entraron|transfirio|transfirieron)\b|\bpago del\b|\bcobre\b|\bcobro\b/,
+    debo: /\b(le debo|debo|pendiente|despues|sin pagar|fiado|a deber|le quedo debiendo|queda debiendo)\b/,
+    pagoGestor: /\b(pague|pagar|pagarle|le pague|liquide|le di|le entregue|le mande|le pase|cuadre con)\b/,
+    clasica: /\b(recogi|recoger|recojo|cogi|coji|me pasaron|me dieron|agarre)\b/,
+    entrada: /^(entrada|entro|meti|puse|aporte|aporto|saldo|deposite|agregue)\b|\bentrada\b|\bsaldo inicial\b/,
+    salida: /^(salida|saque|retire|gaste|quite)\b|\bsalida\b|\bretiro\b/,
+    sell: /\b(vendi|venta|vender|vendo|vendimos|le vendi|solte|di|entregue|despache|sali de)\b/,
+    buy: /\b(compre|compra|comprar|compro|compramos|le compre|me vendio|me vendieron|cogi|coji|agarre|recibi|me dieron|adquiri)\b/,
+    swap: /\b(cambie|cambio|cambiar|cambiamos|intercambie|cambalache|a cambio de)\b/,
+  };
+  const UNITS = { cero: 0, un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20, veintiuno: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, doscientas: 200, trescientos: 300, trescientas: 300, cuatrocientos: 400, quinientos: 500, quinientas: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900 };
+  // "mil quinientos" → 1500, "dos mil trescientos cincuenta" → 2350, "ciento cuatro" → 104.
+  function wordsToDigits(t) {
+    const toks = t.split(" "), out = [];
+    let i = 0;
+    while (i < toks.length) {
+      if (!(toks[i] in UNITS) && toks[i] !== "mil") { out.push(toks[i]); i++; continue; }
+      let total = 0, cur = 0, used = 0, j = i;
+      // "49 mil" o "1,5 mil": el número escrito antes se multiplica.
+      if (toks[i] === "mil" && /^\d+([.,]\d+)?$/.test(out[out.length - 1] || "")) { total = parseFloat(out.pop().replace(",", ".")) * 1000; used = 1; j = i + 1; }
+      while (j < toks.length) {
+        const w = toks[j];
+        if (w in UNITS) { cur += UNITS[w]; used++; j++; }
+        else if (w === "mil") { total += (cur || 1) * 1000; cur = 0; used++; j++; }
+        else if (w === "y" && j + 1 < toks.length && toks[j + 1] in UNITS && used) { j++; }
+        else break;
+      }
+      out.push(String(total + cur)); i = j;
+    }
+    return out.join(" ");
+  }
   const WORDN = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50, cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900 };
   // Números en el orden en que aparecen, con su posición. Entiende "49 mil", "1,03", "1.000", "mil".
   function numbers(t) {
@@ -43,41 +78,44 @@
   const nearCur = (curs, pos) => { let best = null; for (const c of curs) { const d = c.i >= pos ? c.i - pos : (pos - c.end) * 1.5; if (d < 25 && (!best || d < best.d)) best = { c: c.c, d }; } return best && best.c; };
 
   function parse(text, agents = []) {
-    const t = norm(text);
+    let t = norm(text);
     if (!t) return null;
+    t = wordsToDigits(t).replace(/(\d)\s*(%|por ciento)/g, "$1%");
     const nums = numbers(t), curs = currencies(t);
-    const ag = agents.map(a => ({ a, n: norm(a.name) })).filter(x => x.n && new RegExp("\\b" + x.n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(t)).sort((x, y) => y.n.length - x.n.length)[0]?.a || null;
+    const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // El gestor se reconoce por su nombre completo o por el primer nombre.
+    const ag = agents.map(a => ({ a, n: norm(a.name) })).filter(x => x.n).map(x => ({ ...x, hit: new RegExp("\\b" + esc(x.n) + "\\b").test(t) ? 2 : new RegExp("\\b" + esc(x.n.split(" ")[0]) + "\\b").test(t) ? 1 : 0 })).filter(x => x.hit).sort((x, y) => y.hit - x.hit || y.n.length - x.n.length)[0]?.a || null;
     const n0 = nums[0]?.v;
     // Pago a un gestor
-    if (/\b(pague|pagar|pago|pagarle|le pague|liquide)\b.*\b(gestor|a\s)/.test(t) && ag && !/\bcontacto\b/.test(t)) {
+    if (ag && W.pagoGestor.test(t) && !W.zelle.test(t) && !/\bcontacto\b/.test(t)) {
       return n0 ? { kind: "pagogestor", preset: { agent: ag.id, amt: n0, cur: curs[0]?.c && ["USD", "USDT", "USDC"].includes(curs[0].c) ? curs[0].c : undefined }, say: `Pago a ${ag.name}: ${n0}` } : null;
     }
     // Pago del contacto
-    if (/\bcontacto\b|\bme pago\b|\bme pagaron\b|\bpago del\b|\bcobre\b|\bme mando\b|\bme envio\b/.test(t)) {
+    if (W.contacto.test(t) && !W.zelle.test(t) && (/\bcontacto\b|\bel de\b|\byuma\b/.test(t) || curs.some(c => c.c === "USDT" || c.c === "USDC") || !curs.length)) {
       if (!n0) return null;
       const cur = curs.find(c => c.c === "USDT" || c.c === "USDC")?.c || "USDT";
       return { kind: "pago", preset: { amt: n0, cur }, say: `Pago del contacto: ${n0} ${cur}` };
     }
     // Zelle
-    if (/\bzelle?\b|\bzel\b|\bsele\b|\bcele\b|\bseles\b|\bceles\b/.test(t)) {
+    if (W.zelle.test(t)) {
       if (!n0) return null;
-      const later = /\ble debo\b|\bdebo\b|\bpendiente\b|\bdespues\b|\bsin pagar\b/.test(t);
+      const later = W.debo.test(t);
       return { kind: "zelle", preset: { agent: ag?.id, amount: n0, later }, say: `Zelle ${n0} USD${ag ? " de " + ag.name : ""}${later ? " · le debo" : ""}` };
     }
     // Clásica
-    if (/\bclasica\b/.test(t) && !/\b(vendi|cambie|cambio)\b/.test(t)) {
+    if (/\bclasicas?\b|\bcla\b/.test(t) && !W.sell.test(t) && !W.swap.test(t) && !(curs.length > 1)) {
       if (!n0) return null;
       const pct = (/(\d+[.,]?\d*)\s*(%|por ciento)/.exec(t) || [])[1];
       return { kind: "clasica", preset: { amt: n0, pct: pct ? pct.replace(",", ".") : undefined, who: person(t) }, say: `Clásica ${n0}` };
     }
     // Entrada / salida
-    if (/^(entrada|entro|meti|puse|aporte|saldo)\b|\bentrada\b/.test(t) || /^(salida|saque|retire)\b|\bsalida\b/.test(t)) {
+    if (W.entrada.test(t) || W.salida.test(t)) {
       if (!n0) return null;
-      const dir = /\b(salida|saque|retire)\b/.test(t) ? "out" : "in";
+      const dir = W.salida.test(t) ? "out" : "in";
       return { kind: "aporte", preset: { dir, amt: n0, cur: curs[0]?.c || "USD" }, say: `${dir === "out" ? "Salida" : "Entrada"} ${n0} ${curs[0]?.c || "USD"}` };
     }
     // Cambios: vendí / compré / cambié
-    const sell = /\b(vendi|venta|vender|vendo|di|entregue)\b/.test(t), buy = /\b(compre|compra|comprar|compro|recibi|me dieron)\b/.test(t), swap = /\b(cambie|cambio|cambiar)\b/.test(t) || / por /.test(t);
+    const sell = W.sell.test(t), buy = !sell && W.buy.test(t), swap = W.swap.test(t) || / por /.test(t);
     if ((sell || buy || swap) && nums.length) {
       const who = person(t);
       const a = nums[0], b = nums[1];
@@ -99,6 +137,13 @@
         preset = b && !isRate ? { getCur: ca, getAmt: a.v, giveCur: cb, giveAmt: b.v, edited: "manual" } : { getCur: ca, getAmt: a.v, giveCur: cb, rate: b?.v, mode: "div", edited: b ? "get" : undefined };
       }
       if (preset.giveCur === preset.getCur) return null;
+      // Entre monedas que valen casi lo mismo (USD, USDT, USDC, Clásica): "al 3 %" es 1,03 y "a 103" también.
+      const dl = c => ["USD", "USDT", "USDC", "CLA"].includes(c);
+      if (preset.rate && dl(preset.giveCur) && dl(preset.getCur)) {
+        const pm = /(\d+(?:\.\d+)?)%/.exec(t);
+        if (pm && +pm[1] === preset.rate) preset.rate = Math.round((1 + (sell ? 1 : -1) * preset.rate / 100) * 1e6) / 1e6;
+        else if (preset.rate > 50 && preset.rate < 200) preset.rate = preset.rate / 100;
+      }
       if (who) preset.who = who;
       preset.rateSet = !!preset.rate;
       const word = sell ? "Venta" : buy ? "Compra" : "Cambio";
