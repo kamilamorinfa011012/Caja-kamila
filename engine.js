@@ -59,7 +59,7 @@
     const rateOn = rateTable(ratesByDate, cuptByDay);
     const lots = Object.fromEntries(CURS.map(c => [c, []]));
     const deficit = Object.fromEntries(CURS.map(c => [c, 0]));
-    const recv = [];
+    const recv = []; let credit = 0;
     const payables = [];
     const cliRecv = [], cliOwe = [];
     let sink = null;
@@ -254,7 +254,7 @@
             r.info.push({ zelle: z.opId, part });
           }
           if (rem > EPS) {
-            addLot(cur, rem, { USDT: rem }, null, "Pago de más", op.t, op.id, R);
+            addLot(cur, rem, { USDT: rem }, null, "Pago de más", op.t, op.id, R); credit += rem;
             r.warn.push("El contacto pagó " + fmt(rem) + " " + cur + " más de lo que debía; se tomó a costo 1 a 1.");
           }
         }
@@ -274,7 +274,7 @@
     const reserved = {}; for (const d of cliOwe) if (d.left > EPS) reserved[d.cur] = r6((reserved[d.cur] || 0) + d.left);
     const balances = Object.fromEntries(CURS.map(c => [c, r6(lots[c].reduce((s, l) => s + l.qty, 0) - deficit[c])]));
     const owed = recv.filter(z => z.left > EPS);
-    return { res, lots, deficit, balances, recv: owed, owedTotal: r6(owed.reduce((s, z) => s + z.left, 0)), payables: owe, attr, rateOn, ops, cliRecv: cliRecv.filter(d => d.left > EPS), cliOwe: cliOwe.filter(d => d.left > EPS), reserved };
+    return { res, lots, deficit, balances, recv: owed, owedTotal: r6(owed.reduce((s, z) => s + z.left, 0)), credit: r6(credit), payables: owe, attr, rateOn, ops, cliRecv: cliRecv.filter(d => d.left > EPS), cliOwe: cliOwe.filter(d => d.left > EPS), reserved };
   }
   function fmt(v, d = 2) { return new Intl.NumberFormat("es", { maximumFractionDigits: d }).format(v); }
 

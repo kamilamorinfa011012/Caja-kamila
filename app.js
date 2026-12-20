@@ -34,7 +34,7 @@ const S = { q: "", db: null, user: null, sample: null, me: null, ops: [], rates:
 const cfg = () => ({ agents: [], cpct: 3, ...(S.cfg || {}) });
 
 /* ---------- carga ---------- */
-const APP_VER = 28;
+const APP_VER = 29;
 async function boot() {
   fillIcons();
   try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
@@ -948,7 +948,7 @@ function conteoDiffs() {
   for (const c of [...E.CURS, "OWED"]) {
     const raw = form.vals[c]; if (raw == null || String(raw).trim() === "") continue;
     const n = parseNum(raw); if (!(n >= 0)) return { err: "Revisa el número de " + N[c] + "." };
-    const d = first && !late ? n : Math.round((n - (c === "OWED" ? S.calc.owedTotal : b[c])) * 100) / 100;
+    const d = first && !late ? n : Math.round((n - (c === "OWED" ? S.calc.owedTotal - (S.calc.credit || 0) : b[c])) * 100) / 100;
     if (late && d < -0.004) { neg.push([c, d]); continue; }
     if (Math.abs(d) >= 0.005) out.push([c, d]);
   }
