@@ -140,8 +140,8 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
       <div id="agents"></div><button class="mini" id="addAgent">+ Agregar gestor</button></div>
     <div class="card"><h3>Avisos de caja</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Te aviso en Inicio cuando una caja baja de este mínimo. Deja vacío para no avisar.</p><div class="mins" id="mins"></div></div>
     <div class="card"><h3>Exportar a Excel</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Todas las operaciones del mes en una tabla que abre Excel, con la ganancia de cada una.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="chip" data-export="0">Este mes</button><button class="chip" data-export="1">Mes pasado</button><button class="chip" data-export="all">Todo</button></div><p class="muted" id="expMsg" style="font-size:14px;margin:8px 0 0"></p></div>
-    <div class="card"><h3>Tu contacto en EE.UU.</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Te paga en USDT lo que llegó menos este porcentaje (restando).</p>
-      <label class="f"><span>Porcentaje del contacto</span><input id="cpct" inputmode="decimal"></label></div>
+    <div class="card"><h3>Contactos de Zelle en EE.UU.</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Te pagan en USDT lo que llegó menos su porcentaje (restando). Cada Zelle se anota con su contacto y su %, y cada uno lleva su propia deuda.</p>
+      <div id="contacts"></div><button class="mini" id="addContact">+ Agregar contacto</button></div>
     <div class="card"><h3>Clásica</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Porcentaje con que recoges Clásica, dividiendo: 100 al 7 % → pagas 93,46 USD.</p>
       <label class="f"><span>Porcentaje habitual</span><input id="clapct" inputmode="decimal"></label></div>
     <div class="card"><h3>Tasas</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Las pones tú cada día, mirando elTOQUE. La de CUP por transferencia sale sola de tus cambios.</p>

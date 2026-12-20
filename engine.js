@@ -59,7 +59,9 @@
     const rateOn = rateTable(ratesByDate, cuptByDay);
     const lots = Object.fromEntries(CURS.map(c => [c, []]));
     const deficit = Object.fromEntries(CURS.map(c => [c, 0]));
-    const recv = []; let credit = 0;
+    const recv = []; let credit = 0; const creditBy = {}; const ck = op => op.contact || "";
+    // Si el contacto te había pagado de más, ese saldo a favor cubre primero lo nuevo que te debe.
+    const useCredit = z => { const c = creditBy[z.contact] || 0; if (c <= EPS) return; const part = Math.min(c, z.left); z.left = r6(z.left - part); creditBy[z.contact] = r6(c - part); credit = r6(credit - part); };
     const payables = [];
     const cliRecv = [], cliOwe = [];
     let sink = null;
@@ -204,11 +206,11 @@
           const owed = +op.owed;
           if (!(owed > 0)) throw new Error("monto");
           r.info.push({ paid: 0, owed, pays: "USD", opening: true });
-          recv.push({ opId: op.id, owed, left: owed, cost: { USD: owed }, t: op.t, amount: owed, opening: true });
+          recv.push({ opId: op.id, owed, left: owed, cost: { USD: owed }, t: op.t, amount: owed, opening: true, contact: ck(op) }); useCredit(recv[recv.length - 1]);
         } else if (op.type === "ajdeuda") {
           // Ajuste: el contacto debe menos de lo que decía la app. Baja la deuda sin mover cajas.
           let rem = +op.amt;
-          for (const z of recv) { if (rem <= EPS) break; if (z.left <= EPS) continue; const part = Math.min(rem, z.left); z.left = r6(z.left - part); rem = r6(rem - part); }
+          for (const z of recv) { if (rem <= EPS) break; if (z.left <= EPS || z.contact !== ck(op)) continue; const part = Math.min(rem, z.left); z.left = r6(z.left - part); rem = r6(rem - part); }
         } else if (op.type === "zelle") {
           const amount = +op.amount, pct = +op.pct || 0, cpct = +op.cpct || 0, pays = op.pays || "USD";
           const paid = amount / (1 + pct / 100), owed = amount * (1 - cpct / 100);
@@ -226,7 +228,7 @@
               addTo(cost, { [key(pays)]: p.qty });
             }
           }
-          recv.push({ opId: op.id, owed, left: owed, cost, t: op.t, amount });
+          recv.push({ opId: op.id, owed, left: owed, cost, t: op.t, amount, contact: ck(op) }); useCredit(recv[recv.length - 1]);
         } else if (op.type === "pagogestor") {
           const amt = +op.amt, cur = op.cur || "USD";
           if (!(amt > 0)) throw new Error("monto");
@@ -247,14 +249,14 @@
           const cur = op.cur || "USDT";
           for (const z of recv) {
             if (rem <= EPS) break;
-            if (z.left <= EPS) continue;
+            if (z.left <= EPS || z.contact !== ck(op)) continue;
             const part = Math.min(rem, z.left);
             addLot(cur, part, scale(z.cost, part / z.owed), z.opId, "Zelle", op.t, op.id, R);
             z.left = r6(z.left - part); rem = r6(rem - part);
             r.info.push({ zelle: z.opId, part });
           }
           if (rem > EPS) {
-            addLot(cur, rem, { USDT: rem }, null, "Pago de más", op.t, op.id, R); credit += rem;
+            addLot(cur, rem, { USDT: rem }, null, "Pago de más", op.t, op.id, R); credit += rem; creditBy[ck(op)] = r6((creditBy[ck(op)] || 0) + rem);
             r.warn.push("El contacto pagó " + fmt(rem) + " " + cur + " más de lo que debía; se tomó a costo 1 a 1.");
           }
         }
@@ -274,7 +276,7 @@
     const reserved = {}; for (const d of cliOwe) if (d.left > EPS) reserved[d.cur] = r6((reserved[d.cur] || 0) + d.left);
     const balances = Object.fromEntries(CURS.map(c => [c, r6(lots[c].reduce((s, l) => s + l.qty, 0) - deficit[c])]));
     const owed = recv.filter(z => z.left > EPS);
-    return { res, lots, deficit, balances, recv: owed, owedTotal: r6(owed.reduce((s, z) => s + z.left, 0)), credit: r6(credit), payables: owe, attr, rateOn, ops, cliRecv: cliRecv.filter(d => d.left > EPS), cliOwe: cliOwe.filter(d => d.left > EPS), reserved };
+    return { res, lots, deficit, balances, recv: owed, owedTotal: r6(owed.reduce((s, z) => s + z.left, 0)), credit: r6(credit), creditBy, owedBy: owed.reduce((m, z) => (m[z.contact] = r6((m[z.contact] || 0) + z.left), m), {}), payables: owe, attr, rateOn, ops, cliRecv: cliRecv.filter(d => d.left > EPS), cliOwe: cliOwe.filter(d => d.left > EPS), reserved };
   }
   function fmt(v, d = 2) { return new Intl.NumberFormat("es", { maximumFractionDigits: d }).format(v); }
 
