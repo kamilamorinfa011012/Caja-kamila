@@ -40,11 +40,11 @@ const owedOf = (id, calc = S.calc) => calc.owedBy?.[id || ""] || 0;
 const ctSelect = (sel, withOwed) => contacts().length < 2 ? "" : `<label class="f"><span>Contacto</span><select id="fCt">${contacts().map(x => `<option value="${esc(x.id)}" ${x.id === (sel || "") ? "selected" : ""}>${esc(x.name)} · ${fmt(+x.pct || 0, 2)} %${withOwed ? " · debe " + fmt(owedOf(x.id), 2) : ""}</option>`).join("")}</select></label>`;
 
 /* ---------- carga ---------- */
-const APP_VER = 32;
+const APP_VER = 33;
 async function boot() {
   fillIcons();
   try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
-  if (pinGet()) lockNow();
+  if (pinGet() && Date.now() - pinSeen() > pinFor() * 60000) lockNow();
   takeShared();
   { const nv = new URLSearchParams(location.search).get("nuevo"); if (nv) { history.replaceState(null, "", location.pathname); const go = () => { if (!S.calc || !$("lock").hidden) return setTimeout(go, 250); if (nv === "dictar") { $("sayIn").focus(); startMic(); } else openSheet(nv); }; go(); } }
   route();
@@ -1062,19 +1062,27 @@ async function pinHash(pin, salt) { const b = await crypto.subtle.digest("SHA-25
 async function pinSet(pin) { const salt = crypto.getRandomValues(new Uint32Array(2)).join("-"); localStorage.setItem("caja.pin", JSON.stringify({ salt, hash: await pinHash(pin, salt) })); }
 async function pinOk(pin) { const p = pinGet(); return !p || (await pinHash(pin, p.salt)) === p.hash; }
 let pinFails = 0, pinWait = 0, hiddenAt = 0;
+// Cuánto tiempo puede estar cerrada la app sin volver a pedir el PIN (minutos).
+const pinFor = () => { const v = +localStorage.getItem("caja.pinFor"); return Number.isFinite(v) && localStorage.getItem("caja.pinFor") != null ? v : 60; };
+const pinSeen = () => +localStorage.getItem("caja.seen") || 0;
+const markSeen = () => { if ($("lock").hidden) try { localStorage.setItem("caja.seen", String(Date.now())); } catch {} };
+const PIN_FOR = [[0, "Siempre"], [5, "5 minutos"], [30, "30 minutos"], [60, "1 hora"], [240, "4 horas"], [720, "12 horas"], [1440, "1 día"]];
 function lockNow() { const l = $("lock"); l.hidden = false; $("lockPin").value = ""; $("lockMsg").textContent = "Escribe tu PIN"; $("lockHelp").innerHTML = ""; setTimeout(() => $("lockPin").focus(), 50); }
 async function tryUnlock() {
   if (Date.now() < pinWait) { $("lockMsg").textContent = "Espera unos segundos e inténtalo otra vez."; return; }
-  if (await pinOk($("lockPin").value.trim())) { pinFails = 0; $("lock").hidden = true; $("lockPin").value = ""; return; }
+  if (await pinOk($("lockPin").value.trim())) { pinFails = 0; $("lock").hidden = true; $("lockPin").value = ""; markSeen(); return; }
   pinFails++; $("lockPin").value = "";
   if (pinFails >= 5) { pinWait = Date.now() + 30000; pinFails = 0; $("lockMsg").textContent = "Demasiados intentos. Espera 30 segundos."; }
   else $("lockMsg").textContent = "PIN incorrecto";
 }
-document.addEventListener("visibilitychange", () => { if (document.hidden) hiddenAt = Date.now(); else if (pinGet() && hiddenAt && Date.now() - hiddenAt > 60000) lockNow(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { markSeen(); hiddenAt = Date.now(); } else if (pinGet() && $("lock").hidden && Date.now() - Math.max(hiddenAt, pinSeen()) > pinFor() * 60000) lockNow(); });
+addEventListener("pagehide", markSeen);
+setInterval(() => { if (!document.hidden) markSeen(); }, 60000);
 function drawPinBox(msg = "") {
   const on = !!pinGet(), box = $("pinBox");
   box.innerHTML = (on ? `<p style="margin:0 0 10px;font-size:15px"><b>El PIN está activo.</b></p><div class="two"><label class="f"><span>PIN actual</span><input id="pinOld" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label><label class="f"><span>PIN nuevo (vacío = quitar)</span><input id="pinNew" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label></div><button class="chip" id="pinChange">Cambiar o quitar PIN</button>`
     : `<div class="two"><label class="f"><span>PIN nuevo (4 a 8 números)</span><input id="pinNew" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label><label class="f"><span>Repítelo</span><input id="pinRep" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label></div><button class="chip" id="pinOn">Activar PIN</button>`) +
+    (on ? `<label class="f" style="margin-top:12px"><span>Pedir el PIN si la app estuvo cerrada más de</span><select id="pinFor">${PIN_FOR.map(([m, t]) => `<option value="${m}" ${m === pinFor() ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : "") +
     `<p class="muted" id="pinMsg" style="font-size:14px;margin:8px 0 0">${esc(msg)}</p>`;
 }
 
@@ -1224,7 +1232,7 @@ document.addEventListener("click", async e => {
     if (t.dataset.sure) { t.disabled = true; try { await S.db.collection("ops").doc(t.dataset.del).delete(); } catch { t.textContent = "No se pudo borrar"; } return; }
     t.dataset.sure = "1"; t.textContent = "¿Seguro? Toca otra vez para borrar"; setTimeout(() => { if (t.isConnected) { delete t.dataset.sure; t.textContent = "Borrar"; } }, 4000); return;
   }
-  if (t.id === "helpBtn") { const nb = [...document.querySelectorAll("#nav button")].find(b => b.dataset.go === "ajustes") || document.querySelectorAll("#nav button")[3]; nb?.click(); setTimeout(() => $("guide").scrollIntoView({ block: "start", behavior: "smooth" }), 60); return; }
+  if (t.id === "helpBtn") { const nb = [...document.querySelectorAll("#nav button")].find(b => b.dataset.go === "ajustes") || document.querySelectorAll("#nav button")[3]; nb?.click(); $("guide").open = true; setTimeout(() => $("guide").scrollIntoView({ block: "start", behavior: "smooth" }), 60); return; }
   if (t.id === "addContact") { const list = contacts(); await saveCfg({ ...cfg(), contacts: [...list, { id: newId(), name: "Contacto " + (list.length + 1), pct: list[0].pct }] }); return; }
   if (t.dataset.delct) { const i = +t.dataset.delct, list = contacts(), x = list[i]; if (owedOf(x.id) > 0.004 || S.ops.some(o => (o.contact || "") === x.id)) { t.textContent = "!"; t.setAttribute("aria-label", "Tiene operaciones: no se puede quitar"); return; } if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = "?"; return; } await saveCfg({ ...cfg(), contacts: list.filter((_, j) => j !== i) }); return; }
   if (t.id === "addAgent") { const c = cfg(); await saveCfg({ ...c, agents: [...c.agents, { id: newId(), name: "Gestor " + (c.agents.length + 1), pct: 4, pays: "USD" }] }); return; }
@@ -1254,6 +1262,7 @@ document.addEventListener("input", e => {
   if (form && $("pane").contains(el)) calcForm();
 });
 document.addEventListener("change", async e => {
+  if (e.target.id === "pinFor") { try { localStorage.setItem("caja.pinFor", e.target.value); } catch {} markSeen(); $("pinMsg").textContent = "Guardado."; return; }
   const el = e.target;
   if (el.id === "capIn" && el.files.length) return readCaptures([...el.files]);
   if (el.id === "upBackup" && el.files.length) return importBackup(el.files[0], el);
