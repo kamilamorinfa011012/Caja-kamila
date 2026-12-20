@@ -34,7 +34,7 @@ const S = { q: "", db: null, user: null, sample: null, me: null, ops: [], rates:
 const cfg = () => ({ agents: [], cpct: 3, ...(S.cfg || {}) });
 
 /* ---------- carga ---------- */
-const APP_VER = 26;
+const APP_VER = 27;
 async function boot() {
   fillIcons();
   try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
@@ -608,7 +608,8 @@ function readDoble() {
 function calcDoble() {
   const d = readDoble(), sum = $("fSum"), rev = (form.a === "CUP" || form.a === "CUPT") && form.b !== "CUP" && form.b !== "CUPT";
   if (rev) { $("fSave").disabled = true; sum.innerHTML = `<span class="warnr">Parece que está al revés: en “Qué” va lo que compraste (por ejemplo USDT) y en “Pago con” el CUP con que lo pagaste.</span><button class="chip" id="dSwap" style="margin-top:6px">Darle la vuelta</button>`; return; }
-  const pBr = parseNum(form.br), mismatch = form.paidEd && pBr > 0 && d.q > 0 && Math.abs(d.paid / d.q / pBr - 1) > 0.02;
+  const pBr = parseNum(form.br);
+  const mismatch = form.paidEd && pBr > 0 && d.q > 0 && Math.abs(d.paid / d.q / pBr - 1) > 0.02;
   const err = mismatch ? `La cantidad no cuadra: ${money(d.q, SHORT[form.a])} a ${fmt(pBr, 2)} serían ${money(d.q * pBr, SHORT[form.b])}, no ${money(d.paid, SHORT[form.b])}. Revisa la cantidad (usa coma para los decimales) o borra la cantidad y deja que salga del total.` : d.qs > d.q + 0.004 ? "Vendiste más de lo que compraste en esta operación." : !(d.q > 0) ? "Pon cuánto compraste." : !(d.br > 0) ? "Pon a cuánto compraste." : !(d.sr > 0) ? "Pon a cuánto vendiste." : form.a === form.b || form.a === form.c ? "Elige monedas distintas a lo que compras." : "";
   $("fSave").disabled = !!err;
   if (err) { sum.innerHTML = `<span class="muted">${err}</span>`; return; }
@@ -1138,6 +1139,15 @@ async function importBackup(file, input) {
   msg.innerHTML = next.merged != null ? `Se agregarán ${next.merged} operaciones nuevas. <button class="mini" id="doImport">Agregar</button>` : `Esto reemplaza lo que hay ahora (${S.ops.length} operaciones) por la copia (${count} operaciones). <button class="mini danger" id="doImport">Reemplazar</button>`;
 }
 
+// "175.439" puede ser ciento setenta y cinco mil o 175 coma 439: se avisa cómo se leyó y se ofrece el cambio.
+function numHint(el) {
+  let h = el.parentElement.querySelector(".numhint");
+  const m = /^(\d{1,3})\.(\d{3})$/.exec(el.value.trim());
+  if (!m) { if (h) h.remove(); return; }
+  if (!h) { h = document.createElement("small"); h.className = "numhint"; el.after(h); }
+  h.innerHTML = `Lo leí como <b>${fmt(parseNum(el.value), 0)}</b>. <button class="lk" data-fixdot="${esc(el.id)}">¿Era ${esc(m[1])},${esc(m[2])}?</button>`;
+}
+
 /* ---------- eventos ---------- */
 document.addEventListener("click", async e => {
   const t = e.target.closest("button");
@@ -1154,6 +1164,7 @@ document.addEventListener("click", async e => {
   if (t.dataset.later !== undefined) { form.later = t.dataset.later === "1"; readForm(); return drawForm(); }
   if (t.dataset.edit) return openEdit(t.dataset.edit);
   if (t.dataset.todoble) { readForm(); const q = { a: form.getCur === "USD" ? form.giveCur : form.getCur, q: form.getAmt || undefined, ws: form.who || undefined }; return openSheet("doble", q); }
+  if (t.dataset.fixdot) { const inp = $(t.dataset.fixdot); if (inp) { inp.value = inp.value.replace(".", ","); inp.dispatchEvent(new Event("input", { bubbles: true })); inp.parentElement.querySelector(".numhint")?.remove(); } return; }
   if (t.dataset.tosimple) return openSheet("cambio");
   if (t.dataset.topuente) return openSheet("puente");
   if (t.id === "dSame") { const d0 = readDoble(); if (d0.paid > 0) { $("dGot").value = fmtC(d0.paid, form.c); $("dQs").value = ""; form.qs = ""; form.gotEd = true; } return calcForm(); }
@@ -1211,6 +1222,7 @@ document.addEventListener("input", e => {
   if (el.dataset.cap) { form.caps[+el.dataset.cap][el.dataset.k] = el.value; return; }
   if (el.dataset.cnt) { form.vals[el.dataset.cnt] = el.value; return calcConteo(); }
   if (el.id === "fSearch") { S.q = el.value; return renderHist(); }
+  if (el.matches('#pane input[inputmode="decimal"]')) numHint(el);
   if (el.id === "qRate") form.rateTouched = true;
   if (el.id === "fRate") form.rateSet = true;
   if (el.id === "fWho") suggestRate();
