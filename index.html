@@ -81,10 +81,10 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
     <div class="saldos" id="saldos"></div>
     <div class="alerts" id="alerts"></div>
     <div class="quick">
-      <button class="qb main" data-new="zelle"><span class="qi tone-main"><i data-ic="inbox"></i></span>+ Zelle<small>Captura o monto</small></button>
+      <button class="qb main" data-new="zelle"><span class="qi tone-zelle"><i data-ic="zel"></i></span>+ Zelle<small>Captura o monto</small></button>
       <button class="qb" data-new="pago"><span class="qi tone-teal"><i data-ic="coinCheck"></i></span>+ Pago del contacto<small>USDT o USDC recibido</small></button>
       <button class="qb" data-new="cambio"><span class="qi tone-amber"><i data-ic="swap"></i></span>+ Cambio<small>Compra o venta de divisas</small></button>
-      <button class="qb" data-new="clasica"><span class="qi tone-violet"><i data-ic="card"></i></span>+ Clásica<small>Recoger Clásica pagando USD</small></button>
+      <button class="qb" data-new="clasica"><span class="qi tone-rose"><i data-ic="card"></i></span>+ Clásica<small>Recoger Clásica pagando USD</small></button>
       <button class="qb" data-new="aporte"><span class="qi tone-green"><i data-ic="plusMinus"></i></span>+ Entrada o salida<small>Saldo inicial, retiro</small></button>
       <button class="qb" data-new="cotizar"><span class="qi tone-blue"><i data-ic="calc"></i></span>Cotizar<small>Calcula sin anotar</small></button>
     </div>
@@ -201,7 +201,7 @@ nav button.on{color:var(--acc);background:var(--card);box-shadow:var(--shadow)}
 .warnr,.stmt .m.warnr{color:var(--bad);font-weight:600}
 input[type=search]{-webkit-appearance:none;appearance:none}
 /* íconos y saldos */
-.tone-amber{--c:light-dark(#b45309,#fbbf24)}.tone-orange{--c:light-dark(#c2410c,#fb923c)}.tone-green{--c:light-dark(#15803d,#4ade80)}.tone-blue{--c:light-dark(#1d4ed8,#93c5fd)}.tone-teal{--c:light-dark(#0f766e,#5eead4)}.tone-sky{--c:light-dark(#0369a1,#7dd3fc)}.tone-violet{--c:light-dark(#6d28d9,#c4b5fd)}.tone-red{--c:light-dark(#b42318,#ff8a80)}
+.tone-amber{--c:light-dark(#b45309,#fbbf24)}.tone-orange{--c:light-dark(#c2410c,#fb923c)}.tone-green{--c:light-dark(#15803d,#4ade80)}.tone-blue{--c:light-dark(#1d4ed8,#93c5fd)}.tone-teal{--c:light-dark(#0f766e,#5eead4)}.tone-sky{--c:light-dark(#0369a1,#7dd3fc)}.tone-violet{--c:light-dark(#6d28d9,#c4b5fd)}.tone-purple{--c:light-dark(#6d1ed4,#b794ff)}.tone-rose{--c:light-dark(#be185d,#f9a8d4)}.tone-red{--c:light-dark(#b42318,#ff8a80)}
 .ic{width:22px;height:22px;flex:none;display:block}
 .tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);flex:none}
 .tile.sm{width:32px;height:32px;border-radius:10px}.tile.sm .ic{width:18px;height:18px}
@@ -225,6 +225,7 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 .qb small{grid-column:2}.qi{grid-row:span 2}
 .qi{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
 .qi.tone-main{--c:currentColor}
+.qb.main{background:light-dark(#6d1ed4,#7c3aed);color:#fff}.qi.tone-zelle{--c:#fff;background:rgb(255 255 255/.18)}
 nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 nav button .ic{width:22px;height:22px}
 .op{grid-template-columns:auto minmax(0,1fr) auto;align-items:start}.op .tile{grid-row:span 2;margin-top:2px}

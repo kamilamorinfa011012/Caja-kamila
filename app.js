@@ -130,6 +130,7 @@ const ICP = {
   wallet: '<path d="M5 8V6.5A1.5 1.5 0 0 1 6.5 5H17v3"/><rect x="3.5" y="8" width="17" height="11.5" rx="2"/><circle cx="16" cy="13.75" r="1.2"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  zel: '<path d="M15 8.5c-.6-1.2-1.8-2-3.4-2-2 0-3.3 1-3.3 2.4 0 3.3 7.2 1.7 7.2 5.1 0 1.5-1.4 2.6-3.5 2.6-1.7 0-3.1-.8-3.7-2.1M11.8 4v2.5M11.8 17v3"/><path d="M19 15v5M16.8 17.8 19 20l2.2-2.2"/>',
   calc: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8.5 6.5h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h3.5"/>',
   send: '<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 5v14"/>',
   scale: '<path d="M12 4v16M6 20h12M5 8h14"/><path d="M5 8 3 13a2.5 2.5 0 0 0 4 0zM19 8l-2 5a2.5 2.5 0 0 0 4 0z"/>',
@@ -137,7 +138,7 @@ const ICP = {
 };
 const gName = n => (n || "Gestor").replace(/^Agente\b/, "Gestor");
 const ico = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICP[n] || ""}</svg>`;
-const CM = { CUP: ["cash", "amber"], CUPT: ["phone", "orange"], USD: ["cash", "green"], EUR: ["euro", "blue"], USDT: ["coinT", "teal"], USDC: ["coinC", "sky"], CLA: ["card", "violet"] };
+const CM = { CUP: ["cash", "amber"], CUPT: ["phone", "orange"], USD: ["cash", "green"], EUR: ["euro", "blue"], USDT: ["coinT", "teal"], USDC: ["coinC", "sky"], CLA: ["card", "rose"] };
 const tile = (c, sm) => `<span class="tile ${sm ? "sm" : ""} tone-${CM[c][1]}">${ico(CM[c][0])}</span>`;
 const GROUPS = [["Efectivo", ["CUP", "USD", "EUR"]], ["Transferencia y tarjeta", ["CUPT", "CLA"]], ["Cripto", ["USDT", "USDC"]]];
 function toUSD(c, v) { const R = E.rateTable(S.rates)(today()); if (!R || !R.USD || !R[c]) return null; return v * R[c] / R.USD; }
@@ -198,7 +199,7 @@ function profitCell(op, r) {
 }
 function opRow(op) {
   const r = S.calc.res[op.id] || { info: [], warn: [], usd: 0, genUSD: 0, profit: {} };
-  const ti = op.opening || op.type === "ajdeuda" ? ["coinCheck", "teal"] : op.type === "zelle" ? ["inbox", "violet"] : op.type === "pago" ? ["coinCheck", "teal"] : op.type === "pagogestor" ? ["send", "blue"] : op.adj ? ["scale", "orange"] : op.kind === "clasica" ? ["card", "violet"] : op.type === "cambio" ? ["swap", "amber"] : op.dir === "out" ? ["minus", "red"] : ["plus", "green"];
+  const ti = op.opening || op.type === "ajdeuda" ? ["coinCheck", "teal"] : op.type === "zelle" ? ["zel", "purple"] : op.type === "pago" ? ["coinCheck", "teal"] : op.type === "pagogestor" ? ["send", "blue"] : op.adj ? ["scale", "orange"] : op.kind === "clasica" ? ["card", "rose"] : op.type === "cambio" ? ["swap", "amber"] : op.dir === "out" ? ["minus", "red"] : ["plus", "green"];
   return `<div class="op" data-id="${esc(op.id)}"><span class="tile sm tone-${ti[1]}">${ico(ti[0])}</span><div><div class="t">${esc(opTitle(op))}</div><div class="m">${opMeta(op, r)}</div></div><div class="p num">${profitCell(op, r)}</div>${r.warn.map(w => `<div class="w">${esc(w)}</div>`).join("")}${S.canWrite ? `<div class="acts">${op.opening || op.type === "ajdeuda" ? "" : `<button class="mini" data-rep="${esc(op.id)}">Repetir</button><button class="mini" data-edit="${esc(op.id)}">Editar</button>`}<button class="mini danger" data-del="${esc(op.id)}">Borrar</button></div>` : ""}</div>`;
 }
 
