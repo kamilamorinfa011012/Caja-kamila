@@ -378,7 +378,7 @@ function drawForm() {
       `<div class="two"><label class="f"><span>Pago con</span><select id="dB">${curOpts(form.b)}</select></label><label class="f"><span>Precio por 1</span><input id="dBr" inputmode="decimal" value="${esc(form.br ?? "")}" placeholder="1140 o 1,01"></label></div>` +
       `<label class="f"><span>Pagué en total</span><input id="dPaid" inputmode="decimal" value="${esc(form.paid ?? "")}" placeholder="se calcula solo; cámbialo si fue otro"></label>` +
       `<label class="f"><span>Le compré a</span><input id="dWs" list="whoList2" value="${esc(form.ws ?? "")}" placeholder="opcional"></label>` +
-      `<div class="grp">Vendo</div><div class="two"><label class="f"><span>Me pagan en</span><select id="dC">${curOpts(form.c)}</select></label><label class="f"><span>Precio por 1</span><input id="dSr" inputmode="decimal" value="${esc(form.sr ?? "")}" placeholder="1,03 o 1180"></label></div>` +
+      `<div class="grp">Vendo</div><label class="f"><span>Cuánto vendí</span><input id="dQs" inputmode="decimal" value="${esc(form.qs ?? "")}" placeholder="todo lo que compré"></label><div class="two"><label class="f"><span>Me pagan en</span><select id="dC">${curOpts(form.c)}</select></label><label class="f"><span>Precio por 1</span><input id="dSr" inputmode="decimal" value="${esc(form.sr ?? "")}" placeholder="1,03 o 1180"></label></div>` +
       `<label class="f"><span>Me pagaron en total</span><input id="dGot" inputmode="decimal" value="${esc(form.got ?? "")}" placeholder="se calcula solo; cámbialo si fue otro"></label>` +
       `<label class="f"><span>Le vendí a</span><input id="dWb" list="whoList2" value="${esc(form.wb ?? "")}" placeholder="opcional"><datalist id="whoList2">${[...new Set(S.ops.map(o => o.who).filter(Boolean))].map(w => `<option value="${esc(w)}">`).join("")}</datalist></label>` +
       when(form.tv) + `<div class="sum" id="fSum"></div><div class="err" id="fErr"></div><button class="save" id="fSave">Guardar compra y venta</button>`;
@@ -537,29 +537,33 @@ function calcQuote() {
 }
 function readDoble() {
   const v = id => ($(id)?.value ?? "");
-  Object.assign(form, { a: v("dA"), b: v("dB"), c: v("dC"), q: v("dQ"), br: v("dBr"), sr: v("dSr"), ws: v("dWs"), wb: v("dWb") });
+  Object.assign(form, { a: v("dA"), b: v("dB"), c: v("dC"), q: v("dQ"), br: v("dBr"), sr: v("dSr"), ws: v("dWs"), wb: v("dWb"), qs: v("dQs") });
   let q = parseNum(form.q); const br = parseNum(form.br), sr = parseNum(form.sr);
   // Si escribiste cuánto pagaste en total y no la cantidad, la cantidad sale del total ÷ precio.
   if (!(q > 0) && form.paidEd && parseNum(v("dPaid")) > 0 && br > 0) { q = Math.round(parseNum(v("dPaid")) / br * 100) / 100; form.qAuto = true; }
   if (form.qAuto && $("dQ") && q > 0) $("dQ").value = fmt(q, 2);
   // El total manda si lo escribiste tú (por el redondeo de la cantidad); si no, se calcula.
-  let paid = q * br, got = q * sr;
+  // Se puede vender solo una parte: lo demás se queda en la caja.
+  const qs0 = parseNum(form.qs), qs = qs0 > 0 ? qs0 : q;
+  let paid = q * br, got = qs * sr;
   if (form.paidEd && parseNum(v("dPaid")) > 0) paid = parseNum(v("dPaid")); else if ($("dPaid") && paid > 0) $("dPaid").value = fmt(paid, 2);
   if (form.gotEd && parseNum(v("dGot")) > 0) got = parseNum(v("dGot")); else if ($("dGot") && got > 0) $("dGot").value = fmt(got, 2);
   form.paid = $("dPaid")?.value; form.got = $("dGot")?.value;
-  return { q, br: form.paidEd && q > 0 ? paid / q : br, sr: form.gotEd && q > 0 ? got / q : sr, paid, got };
+  return { q, qs, br: form.paidEd && q > 0 ? paid / q : br, sr: form.gotEd && qs > 0 ? got / qs : sr, paid, got };
 }
 function calcDoble() {
   const d = readDoble(), sum = $("fSum"), rev = (form.a === "CUP" || form.a === "CUPT") && form.b !== "CUP" && form.b !== "CUPT";
   if (rev) { $("fSave").disabled = true; sum.innerHTML = `<span class="warnr">Parece que está al revés: en “Qué” va lo que compraste (por ejemplo USDT) y en “Pago con” el CUP con que lo pagaste.</span><button class="chip" id="dSwap" style="margin-top:6px">Darle la vuelta</button>`; return; }
-  const err = !(d.q > 0) ? "Pon cuánto compraste." : !(d.br > 0) ? "Pon a cuánto compraste." : !(d.sr > 0) ? "Pon a cuánto vendiste." : form.a === form.b || form.a === form.c ? "Elige monedas distintas a lo que compras." : "";
+  const err = d.qs > d.q + 0.004 ? "Vendiste más de lo que compraste en esta operación." : !(d.q > 0) ? "Pon cuánto compraste." : !(d.br > 0) ? "Pon a cuánto compraste." : !(d.sr > 0) ? "Pon a cuánto vendiste." : form.a === form.b || form.a === form.c ? "Elige monedas distintas a lo que compras." : "";
   $("fSave").disabled = !!err;
   if (err) { sum.innerHTML = `<span class="muted">${err}</span>`; return; }
   const R = E.rateTable(S.rates)(today()), uv = (cur, x) => (R && R.USD && R[cur] ? x * R[cur] / R.USD : null);
   const pu = form.b === "USD" ? d.paid : uv(form.b, d.paid), gu = form.c === "USD" ? d.got : uv(form.c, d.got);
-  const prof = pu != null && gu != null ? gu - pu : null;
+  const prof = pu != null && gu != null ? gu - pu * d.qs / d.q : null;
+  const left = d.q - d.qs, lu = left > 0.004 ? (form.b === "USD" ? d.paid * left / d.q : uv(form.b, d.paid * left / d.q)) : 0;
   sum.innerHTML = `Pagaste<b class="num" style="font-size:20px">${money(d.paid, SHORT[form.b])}</b>Te pagaron<b class="num" style="font-size:20px">${money(d.got, SHORT[form.c])}</b>` +
-    (form.b === form.c || (["CUP", "CUPT"].includes(form.b) && ["CUP", "CUPT"].includes(form.c)) ? `Diferencia<b class="num ${d.got - d.paid < 0 ? "bad" : "good"}" style="font-size:20px">${d.got - d.paid >= 0 ? "+" : ""}${money(d.got - d.paid, SHORT[form.c])}</b>` : "") +
+    (left > 0.004 ? `Te quedan<b class="num" style="font-size:20px">${money(left, SHORT[form.a])}</b><span class="muted">La ganancia de abajo es la de lo que vendiste. Esos ${money(left, SHORT[form.a])} quedan en tu caja con su costo; cuando los vendas, sale el resto de la ganancia.</span>` : "") +
+    (form.b === form.c || (["CUP", "CUPT"].includes(form.b) && ["CUP", "CUPT"].includes(form.c)) ? (() => { const df = d.got - d.paid * d.qs / d.q; return `Diferencia<b class="num ${df < 0 ? "bad" : "good"}" style="font-size:20px">${df >= 0 ? "+" : ""}${money(df, SHORT[form.c])}</b>`; })() : "") +
     (prof != null ? `Ganancia<b class="num ${prof < 0 ? "bad" : "good"}">${prof >= 0 ? "+" : ""}${usd(prof)}</b>` : `<span class="muted">${["CUP", "CUPT"].includes(form.b) && form.b !== form.c ? "Para pasarla a USD falta la tasa de CUP por transferencia de hoy (en Tasas de hoy)." : "La ganancia en USD se calcula con las tasas de hoy; ponlas para verla."}</span>`) +
     (form.b === form.c ? "" : `<span class="muted">Si pagas y cobras en monedas distintas, la ganancia usa las tasas de hoy.</span>`);
 }
@@ -570,7 +574,7 @@ async function saveDoble() {
     const tv = $("fT")?.value, t = tv && tv !== form.tv0 ? new Date(tv).getTime() : Date.now(), now = Date.now(), id1 = newId(), id2 = newId();
     const r2 = x => Math.round(x * 100) / 100;
     await S.db.collection("ops").doc(id1).set({ type: "cambio", t, giveCur: form.b, giveAmt: r2(d.paid), getCur: form.a, getAmt: d.q, rate: d.br, mode: "div", who: (form.ws || "").trim() || undefined, pair: id2, by: S.me || null, created: now });
-    const sell = { type: "cambio", t: t + 1, giveCur: form.a, giveAmt: d.q, getCur: form.c, getAmt: r2(d.got), rate: d.sr, mode: "mul", pick: ["op:" + id1], who: (form.wb || "").trim() || undefined, pair: id1, by: S.me || null, created: now + 1 };
+    const sell = { type: "cambio", t: t + 1, giveCur: form.a, giveAmt: Math.round(d.qs * 1e6) / 1e6, getCur: form.c, getAmt: r2(d.got), rate: d.sr, mode: "mul", pick: ["op:" + id1], who: (form.wb || "").trim() || undefined, pair: id1, by: S.me || null, created: now + 1 };
     for (const k in sell) if (sell[k] === undefined) delete sell[k];
     await S.db.collection("ops").doc(id2).set(sell);
     closeSheet();
