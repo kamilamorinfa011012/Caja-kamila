@@ -71,6 +71,8 @@
     const R0 = { CUP: 1 };
     let seq = 0;
 
+    // Lo que cada operación movió de verdad en cada caja (para el tarjetero).
+    const flow = (id, cur, q) => { if (!id) return; const f = (result(id).flow ||= {}); f[cur] = r6((f[cur] || 0) + q); };
     const result = id => (res[id] ||= { profit: {}, usd: 0, missing: false, gen: {}, genUSD: 0, genMissing: false, warn: [], info: [] });
     // Ganancia realizada en la operación `at`, y atribuida también al negocio que la originó.
     function realize(at, origin, profit, R) {
@@ -91,6 +93,7 @@
       if (qty <= EPS) return;
       // Lo que el cliente quedó debiendo no entra a la caja: se guarda aparte con su costo hasta que pague.
       if (sink && sink.cur === cur) { sink.items.push({ qty, cost, origin, src }); return; }
+      flow(opId, cur, qty);
       if (deficit[cur] > EPS) {
         const cover = Math.min(deficit[cur], qty), f = cover / qty;
         const part = scale(cost, f);
@@ -105,6 +108,7 @@
       lots[cur].push({ id: opId + ":" + (seq++), cur, qty, cost, origin, src, t });
     }
     function take(cur, qty, pick, opId) {
+      flow(opId, cur, -qty);
       const pieces = [];
       let rem = qty;
       const order = [];
@@ -170,7 +174,7 @@
             }
           }
           if (sink) { cliRecv.push({ opId: op.id, who: op.who || "", cur: op.getCur, amt: w, left: w, items: sink.items, t: op.t }); sink = null; }
-          if (op.pend === "give") cliOwe.push({ opId: op.id, who: op.who || "", cur: op.giveCur, amt: g, left: g, t: op.t });
+          if (op.pend === "give") { cliOwe.push({ opId: op.id, who: op.who || "", cur: op.giveCur, amt: g, left: g, t: op.t }); flow(op.id, op.giveCur, g); }
         } else if (op.type === "cobrocli") {
           // El cliente paga lo que debía: entra a la caja con el costo que traía.
           const amt = +op.amt, cur = op.cur; let rem = amt;
@@ -192,6 +196,7 @@
             if (rem <= EPS) break;
             if (d.left <= EPS || d.cur !== cur || (op.who && !sameWho(d.who, op.who))) continue;
             const part = Math.min(rem, d.left); d.left = r6(d.left - part); rem = r6(rem - part);
+            flow(op.id, cur, -part);
             r.info.push({ cambio: d.opId, part });
           }
           if (rem > EPS) { take(cur, rem, null, op.id); r.warn.push("Le pagaste " + fmt(rem) + " " + cur + " más de lo que le debías."); }

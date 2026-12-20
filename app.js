@@ -40,7 +40,7 @@ const owedOf = (id, calc = S.calc) => calc.owedBy?.[id || ""] || 0;
 const ctSelect = (sel, withOwed) => contacts().length < 2 ? "" : `<label class="f"><span>Contacto</span><select id="fCt">${contacts().map(x => `<option value="${esc(x.id)}" ${x.id === (sel || "") ? "selected" : ""}>${esc(x.name)} · ${fmt(+x.pct || 0, 2)} %${withOwed ? " · debe " + fmt(owedOf(x.id), 2) : ""}</option>`).join("")}</select></label>`;
 
 /* ---------- carga ---------- */
-const APP_VER = 33;
+const APP_VER = 34;
 async function boot() {
   fillIcons();
   try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
@@ -166,6 +166,17 @@ const gName = n => (n || "Gestor").replace(/^Agente\b/, "Gestor");
 const ico = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICP[n] || ""}</svg>`;
 const CM = { CUP: ["cash", "amber"], CUPT: ["phone", "orange"], USD: ["cash", "green"], EUR: ["euro", "blue"], USDT: ["coinT", "teal"], USDC: ["coinC", "sky"], CLA: ["card", "rose"] };
 const tile = (c, sm) => `<span class="tile ${sm ? "sm" : ""} tone-${CM[c][1]}">${ico(CM[c][0])}</span>`;
+// Tarjetero: cada caja es una tarjeta o cuenta. Solo nombre y últimos 4 dígitos, nunca el número completo.
+const CARD_DEF = { CUPT: { name: "Metropolitano", last4: "8601" }, USDT: { name: "SafePal" }, USDC: { name: "SafePal" }, CLA: { name: "Clásica" }, CUP: { name: "Efectivo" }, USD: { name: "Efectivo" }, EUR: { name: "Efectivo" } };
+const cardOf = c => ({ ...(CARD_DEF[c] || { name: N[c] }), ...((cfg().cards || {})[c] || {}) });
+const CARD_SKIN = { CUPT: ["#123a7a", "#1f5fbf"], USDT: ["#0b4f4a", "#14857a"], USDC: ["#163f73", "#2a6fc4"], CLA: ["#5b1739", "#9a2c5f"], CUP: ["#5a3b06", "#9a6a12"], USD: ["#0d4a2c", "#1b7d4b"], EUR: ["#1d2e6b", "#3a54b0"] };
+const physOf = c => (S.calc.balances[c] || 0) + (S.calc.reserved?.[c] || 0);
+// Movimientos de una caja, del más nuevo al más viejo, con el saldo que quedó después de cada uno.
+function cardMoves(c) {
+  let run = 0; const out = [];
+  for (const op of S.calc.ops || []) { const f = S.calc.res[op.id]?.flow?.[c]; if (f == null || Math.abs(f) < 0.005) continue; run += f; out.push({ op, q: f, after: run }); }
+  return out.reverse();
+}
 const GROUPS = [["Efectivo", ["CUP", "USD", "EUR"]], ["Transferencia y tarjeta", ["CUPT", "CLA"]], ["Cripto", ["USDT", "USDC"]]];
 function toUSD(c, v) { const R = E.rateTable(S.rates)(today()); if (!R || !R.USD || !R[c]) return null; return v * R[c] / R.USD; }
 function fillIcons(root = document) { for (const el of root.querySelectorAll("i[data-ic]")) el.outerHTML = ico(el.dataset.ic); }
@@ -197,7 +208,7 @@ function renderHome() {
   $("alerts").innerHTML = al.join("");
   renderMyPrices(); renderFast();
   const bs = S.calc.balances, have = E.CURS.filter(c => Math.abs(bs[c]) > 0.005);
-  $("saldos").innerHTML = have.length ? have.map(c => `<button class="sal ${bs[c] < 0 ? "neg" : ""}" data-box="${c}" data-jump="1">${tile(c, true)}<span><b class="num">${fmtC(bs[c], c)}</b><em>${esc(SHORT[c])}</em></span></button>`).join("") : '<div class="empty">Todavía no hay saldos. Anota lo que tienes con “+ Entrada o salida”.</div>';
+  $("saldos").innerHTML = have.length ? have.map(c => `<button class="sal ${bs[c] < 0 ? "neg" : ""}" data-card="${c}">${tile(c, true)}<span><b class="num">${fmtC(bs[c], c)}</b><em>${esc(SHORT[c])}</em></span></button>`).join("") : '<div class="empty">Todavía no hay saldos. Anota lo que tienes con “+ Entrada o salida”.</div>';
   $("todayList").innerHTML = todays.length ? rowsHTML(todays) : '<div class="empty">Nada anotado hoy.</div>';
 }
 
@@ -267,7 +278,10 @@ function renderBoxes() {
   for (const c of E.CURS) { if (Math.abs(b[c]) < 0.005) continue; const u = toUSD(c, b[c]); if (u == null) miss++; else tot += u; }
   $("total").innerHTML = `<span class="tile">${ico("stack")}</span><div><div class="k">Todo lo que tienes</div><div class="v num">≈ ${usd(tot)}</div><small>${miss ? "Faltan tasas de hoy para " + miss + " caja(s)" : "Con las tasas de hoy"}</small></div>`;
   const box = c => { const u = c === "USD" ? null : toUSD(c, b[c]), z = Math.abs(b[c]) < 0.005; return `<button class="box tone-${CM[c][1]} ${S.box === c ? "sel" : ""} ${z ? "zero" : ""}" data-box="${c}">${tile(c)}<div><div class="n">${esc(N[c])}</div><div class="v num ${b[c] < 0 ? "bad" : ""}">${fmtC(b[c], c)}<small>${esc(c === "CUPT" ? "CUP" : c === "CLA" ? "" : c)}</small></div>${!z && u != null ? `<div class="eq num">≈ ${usd(u)}</div>` : ""}</div></button>`; };
-  $("boxes").innerHTML = GROUPS.map(([g, cs]) => `<div class="grp">${g}</div><div class="boxes">${cs.map(box).join("")}</div>`).join("");
+  const t0 = today();
+  const card = c => { const k = cardOf(c), sk = CARD_SKIN[c], ph = physOf(c), mv = cardMoves(c).filter(m => localDay(m.op.t) === t0), inn = mv.filter(m => m.q > 0).reduce((s, m) => s + m.q, 0), outt = mv.filter(m => m.q < 0).reduce((s, m) => s - m.q, 0);
+    return `<button class="wcard ${Math.abs(ph) < 0.005 && !mv.length ? "zero" : ""}" data-card="${c}" style="background:linear-gradient(135deg,${sk[0]},${sk[1]})"><span class="wtop"><span class="wname">${esc(k.name)}</span><span class="wcur">${esc(SHORT[c])}</span></span><span class="wbal num">${fmtC(ph, c)}</span><span class="wbot"><span>${k.last4 ? "•••• " + esc(k.last4) : GROUPS.find(g => g[1].includes(c))[0]}</span><span class="num">${inn || outt ? "hoy +" + fmtC(inn, c) + " / −" + fmtC(outt, c) : ""}</span></span></button>`; };
+  $("boxes").innerHTML = `<div class="wallet">${["CUPT", "USDT", "USDC", "CLA", "USD", "CUP", "EUR"].map(card).join("")}</div>`;
   const byG = {};
   for (const d of S.calc.payables) { const g = (byG[d.agentId || d.name] ||= { id: d.agentId, name: d.name, n: 0, tot: {} }); g.n++; g.tot[d.pays] = (g.tot[d.pays] || 0) + d.left; }
   const gs = Object.values(byG);
@@ -498,6 +512,17 @@ function drawForm() {
       `<label class="f"><span>Les doy</span><select id="qWc">${curOpts(form.getCur)}</select></label>` +
       `<div class="sum" id="qOut"></div><button class="save" id="qToCambio">Anotar este cambio</button>`;
     setTimeout(calcQuote, 0);
+  } else if (k === "tarjeta") {
+    const c = form.cur, kd = cardOf(c), sk = CARD_SKIN[c]; form.range ||= "hoy";
+    const from = form.range === "todo" ? "0000" : form.range === "mes" ? monthStart() : form.range === "7" ? localDay(Date.now() - 6 * 864e5) : today();
+    const mv = cardMoves(c), sel = mv.filter(m => localDay(m.op.t) >= from), inn = sel.filter(m => m.q > 0).reduce((s, m) => s + m.q, 0), outt = sel.filter(m => m.q < 0).reduce((s, m) => s - m.q, 0);
+    p.innerHTML = head(kd.name + " · " + SHORT[c]) +
+      `<div class="wcard big" style="background:linear-gradient(135deg,${sk[0]},${sk[1]})"><span class="wtop"><span class="wname">${esc(kd.name)}</span><span class="wcur">${esc(SHORT[c])}</span></span><span class="wbal num">${fmtC(physOf(c), c)}</span><span class="wbot"><span>${kd.last4 ? "•••• " + esc(kd.last4) : ""}</span><span>${S.calc.reserved?.[c] > 0.005 ? "incluye " + fmtC(S.calc.reserved[c], c) + " apartado para clientes" : ""}</span></span></div>` +
+      `<div class="seg" style="margin-top:14px">${[["hoy", "Hoy"], ["7", "7 días"], ["mes", "Mes"], ["todo", "Todo"]].map(([v2, t2]) => `<button data-crange="${v2}" class="${form.range === v2 ? "on" : ""}">${t2}</button>`).join("")}</div>` +
+      `<div class="two" style="margin:4px 0 8px"><div class="sum" style="margin:0">Entró<b class="num good">+${fmtC(inn, c)}</b></div><div class="sum" style="margin:0">Salió<b class="num bad">−${fmtC(outt, c)}</b></div></div>` +
+      `<div class="stmt">${sel.slice(0, 200).map(m => `<div class="lot"><div>${esc(opTitle(m.op))}<div class="m">${esc(dayLabel(localDay(m.op.t)))} · ${esc(timeLabel(m.op.t))}</div></div><div class="num" style="text-align:end"><b class="${m.q > 0 ? "good" : "bad"}">${m.q > 0 ? "+" : "−"}${fmtC(Math.abs(m.q), c)}</b><div class="m">queda ${fmtC(m.after, c)}</div></div></div>`).join("") || '<div class="empty">Sin movimientos en este período.</div>'}</div>` +
+      `<div class="two" style="margin-top:12px"><button class="chip" data-new="conteo">Cuadrar</button><button class="chip" data-lots="${c}">Ver lotes</button></div>` +
+      `<div class="grp" style="margin-top:16px">Datos de la tarjeta</div><div class="two"><label class="f"><span>Nombre</span><input id="cdName" value="${esc(kd.name)}"></label><label class="f"><span>Últimos 4 dígitos</span><input id="cdL4" inputmode="numeric" maxlength="4" value="${esc(kd.last4 || "")}" placeholder="opcional"></label></div><p class="muted" style="font-size:13px;margin:0">Nunca pongas el número completo, ni claves o PIN.</p>`;
   } else if (k === "contacto") {
     const zs = S.calc.recv.filter(z => z.contact === (form.contact || ""));
     p.innerHTML = head("Estado de cuenta" + (contacts().length > 1 ? "" : " del contacto")) + ctSelect(form.contact, true) +
@@ -680,7 +705,7 @@ async function savePuente() {
 function calcForm() {
   if (form && form.kind === "puente") return calcPuente();
   if (form && form.kind === "doble") return calcDoble();
-  if (!form || ["tasas", "cierre", "cotizar", "contacto", "gestor", "precios", "clientes", "panel"].includes(form.kind)) return calcQuote();
+  if (!form || ["tarjeta", "tasas", "cierre", "cotizar", "contacto", "gestor", "precios", "clientes", "panel"].includes(form.kind)) return calcQuote();
   if (form.kind === "conteo") return calcConteo();
   const op = readForm(), err = validate(op), sum = $("fSum");
   $("fErr").textContent = "";
@@ -1233,6 +1258,9 @@ document.addEventListener("click", async e => {
     t.dataset.sure = "1"; t.textContent = "¿Seguro? Toca otra vez para borrar"; setTimeout(() => { if (t.isConnected) { delete t.dataset.sure; t.textContent = "Borrar"; } }, 4000); return;
   }
   if (t.id === "helpBtn") { const nb = [...document.querySelectorAll("#nav button")].find(b => b.dataset.go === "ajustes") || document.querySelectorAll("#nav button")[3]; nb?.click(); $("guide").open = true; setTimeout(() => $("guide").scrollIntoView({ block: "start", behavior: "smooth" }), 60); return; }
+  if (t.dataset.card) return openSheet("tarjeta", { cur: t.dataset.card });
+  if (t.dataset.crange) { form.range = t.dataset.crange; return drawForm(); }
+  if (t.dataset.lots) { S.box = t.dataset.lots; closeSheet(); go("cajas"); renderBoxes(); setTimeout(() => $("lotsTitle").scrollIntoView({ block: "start", behavior: "smooth" }), 80); return; }
   if (t.id === "addContact") { const list = contacts(); await saveCfg({ ...cfg(), contacts: [...list, { id: newId(), name: "Contacto " + (list.length + 1), pct: list[0].pct }] }); return; }
   if (t.dataset.delct) { const i = +t.dataset.delct, list = contacts(), x = list[i]; if (owedOf(x.id) > 0.004 || S.ops.some(o => (o.contact || "") === x.id)) { t.textContent = "!"; t.setAttribute("aria-label", "Tiene operaciones: no se puede quitar"); return; } if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = "?"; return; } await saveCfg({ ...cfg(), contacts: list.filter((_, j) => j !== i) }); return; }
   if (t.id === "addAgent") { const c = cfg(); await saveCfg({ ...c, agents: [...c.agents, { id: newId(), name: "Gestor " + (c.agents.length + 1), pct: 4, pays: "USD" }] }); return; }
@@ -1286,6 +1314,12 @@ document.addEventListener("change", async e => {
     await saveCfg({ ...c, agents });
   }
   if (el.id === "clapct") { const n = parseNum(el.value); if (n >= 0 && n < 50) await saveCfg({ ...cfg(), claPct: n }); }
+  if ((el.id === "cdName" || el.id === "cdL4") && form?.kind === "tarjeta") {
+    const c = form.cur, cards = { ...(cfg().cards || {}) }, cur = { ...cardOf(c) };
+    if (el.id === "cdName") { if (!el.value.trim()) return; cur.name = el.value.trim().slice(0, 30); }
+    else { const d = el.value.replace(/\D/g, "").slice(0, 4); if (d !== el.value) el.value = d; if (d && d.length < 4) return; cur.last4 = d || undefined; }
+    cards[c] = cur; await saveCfg({ ...cfg(), cards }); return;
+  }
   if (el.dataset.ct !== undefined && el.closest("#contacts")) {
     const i = +el.dataset.ct, k = el.dataset.k, list = contacts().map(x => ({ ...x }));
     if (k === "pct") { const n = parseNum(el.value); if (!(n >= 0 && n < 50)) return; list[i].pct = n; } else { if (!el.value.trim()) return; list[i].name = el.value.trim(); }
