@@ -149,6 +149,7 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
     <div class="card"><h3>Copia de seguridad</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Todo se guarda solo en este teléfono. Descarga una copia a menudo y guárdala en otro lugar (Telegram, correo, la computadora). Con "Cargar copia" la pasas a otro teléfono o recuperas tus datos.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="chip" id="shareBackup" style="background:var(--acc);color:var(--onAcc);border-color:var(--acc)">Enviar copia</button><button class="chip" id="dlBackup">Descargar copia</button><label class="chip" style="display:inline-flex;align-items:center;cursor:pointer">Cargar copia<input type="file" id="upBackup" accept=".json,application/json,text/plain" hidden></label><button class="chip" id="copyAll">Copiar como texto</button></div>
       <p id="copyMsg" class="muted" style="font-size:14px;margin:8px 0 0"></p><p id="lastBk" class="muted" style="font-size:13px;margin:6px 0 0"></p></div>
+    <p class="muted" id="appVer" style="font-size:13px;text-align:center;margin:16px 0"></p>
     <div class="card"><h3>Bloqueo con PIN</h3><p class="muted" style="font-size:14px;margin:6px 0 12px">Pide un PIN al abrir la app y al volver a ella después de un minuto. Evita que otra persona vea tus cuentas si coge tu teléfono.</p><div id="pinBox"></div></div>
   </section>
 </main>

@@ -30,8 +30,10 @@ const S = { q: "", db: null, user: null, sample: null, me: null, ops: [], rates:
 const cfg = () => ({ agents: [], cpct: 3, ...(S.cfg || {}) });
 
 /* ---------- carga ---------- */
+const APP_VER = 25;
 async function boot() {
   fillIcons();
+  try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
   if (pinGet()) lockNow();
   takeShared();
   { const nv = new URLSearchParams(location.search).get("nuevo"); if (nv) { history.replaceState(null, "", location.pathname); const go = () => { if (!S.calc || !$("lock").hidden) return setTimeout(go, 250); if (nv === "dictar") { $("sayIn").focus(); startMic(); } else openSheet(nv); }; go(); } }
@@ -601,14 +603,16 @@ function readDoble() {
 function calcDoble() {
   const d = readDoble(), sum = $("fSum"), rev = (form.a === "CUP" || form.a === "CUPT") && form.b !== "CUP" && form.b !== "CUPT";
   if (rev) { $("fSave").disabled = true; sum.innerHTML = `<span class="warnr">Parece que está al revés: en “Qué” va lo que compraste (por ejemplo USDT) y en “Pago con” el CUP con que lo pagaste.</span><button class="chip" id="dSwap" style="margin-top:6px">Darle la vuelta</button>`; return; }
-  const err = d.qs > d.q + 0.004 ? "Vendiste más de lo que compraste en esta operación." : !(d.q > 0) ? "Pon cuánto compraste." : !(d.br > 0) ? "Pon a cuánto compraste." : !(d.sr > 0) ? "Pon a cuánto vendiste." : form.a === form.b || form.a === form.c ? "Elige monedas distintas a lo que compras." : "";
+  const pBr = parseNum(form.br), mismatch = form.paidEd && pBr > 0 && d.q > 0 && Math.abs(d.paid / d.q / pBr - 1) > 0.02;
+  const err = mismatch ? `La cantidad no cuadra: ${money(d.q, SHORT[form.a])} a ${fmt(pBr, 2)} serían ${money(d.q * pBr, SHORT[form.b])}, no ${money(d.paid, SHORT[form.b])}. Revisa la cantidad (usa coma para los decimales) o borra la cantidad y deja que salga del total.` : d.qs > d.q + 0.004 ? "Vendiste más de lo que compraste en esta operación." : !(d.q > 0) ? "Pon cuánto compraste." : !(d.br > 0) ? "Pon a cuánto compraste." : !(d.sr > 0) ? "Pon a cuánto vendiste." : form.a === form.b || form.a === form.c ? "Elige monedas distintas a lo que compras." : "";
   $("fSave").disabled = !!err;
   if (err) { sum.innerHTML = `<span class="muted">${err}</span>`; return; }
   const R = E.rateTable(S.rates)(today()), uv = (cur, x) => (R && R.USD && R[cur] ? x * R[cur] / R.USD : null);
   const pu = form.b === "USD" ? d.paid : uv(form.b, d.paid), gu = form.c === "USD" ? d.got : uv(form.c, d.got);
   const prof = pu != null && gu != null ? gu - pu * d.qs / d.q : null;
   const left = d.q - d.qs, lu = left > 0.004 ? (form.b === "USD" ? d.paid * left / d.q : uv(form.b, d.paid * left / d.q)) : 0;
-  sum.innerHTML = `Pagaste<b class="num" style="font-size:20px">${money(d.paid, SHORT[form.b])}</b>Te pagaron<b class="num" style="font-size:20px">${money(d.got, SHORT[form.c])}</b>` +
+  const crazy = pu != null && gu != null && pu > 0 && Math.abs(gu / pu - 1) > 0.2;
+  sum.innerHTML = (crazy ? `<span class="warnr">Ojo: lo que te pagaron es ${Math.round((gu / pu - 1) * 100)} % distinto de lo que pagaste. Casi seguro hay un número mal (revisa la cantidad: los decimales van con coma, 175,439).</span>` : "") + `Pagaste<b class="num" style="font-size:20px">${money(d.paid, SHORT[form.b])}</b>Te pagaron<b class="num" style="font-size:20px">${money(d.got, SHORT[form.c])}</b>` +
     (left > 0.004 ? `Te quedan<b class="num" style="font-size:20px">${money(left, SHORT[form.a])}</b><span class="muted">La ganancia de abajo es la de lo que vendiste. Esos ${money(left, SHORT[form.a])} quedan en tu caja con su costo; cuando los vendas, sale el resto de la ganancia.</span>` : "") +
     (form.b === form.c || (["CUP", "CUPT"].includes(form.b) && ["CUP", "CUPT"].includes(form.c)) ? (() => { const df = d.got - d.paid * d.qs / d.q; return `Diferencia<b class="num ${df < 0 ? "bad" : "good"}" style="font-size:20px">${df >= 0 ? "+" : ""}${money(df, SHORT[form.c])}</b>`; })() : "") +
     (prof != null ? `Ganancia<b class="num ${prof < 0 ? "bad" : "good"}">${prof >= 0 ? "+" : ""}${usd(prof)}</b>` : `<span class="muted">${["CUP", "CUPT"].includes(form.b) && form.b !== form.c ? "Para pasarla a USD falta la tasa de CUP por transferencia de hoy (en Tasas de hoy)." : "La ganancia en USD se calcula con las tasas de hoy; ponlas para verla."}</span>`) +
