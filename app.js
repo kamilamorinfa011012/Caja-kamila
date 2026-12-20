@@ -40,7 +40,7 @@ const owedOf = (id, calc = S.calc) => calc.owedBy?.[id || ""] || 0;
 const ctSelect = (sel, withOwed) => contacts().length < 2 ? "" : `<label class="f"><span>Contacto</span><select id="fCt">${contacts().map(x => `<option value="${esc(x.id)}" ${x.id === (sel || "") ? "selected" : ""}>${esc(x.name)} · ${fmt(+x.pct || 0, 2)} %${withOwed ? " · debe " + fmt(owedOf(x.id), 2) : ""}</option>`).join("")}</select></label>`;
 
 /* ---------- carga ---------- */
-const APP_VER = 31;
+const APP_VER = 32;
 async function boot() {
   fillIcons();
   try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
@@ -189,7 +189,9 @@ function renderHome() {
   for (const c of E.CURS) if (+mins[c] > 0 && S.calc.balances[c] >= -1e-6 && S.calc.balances[c] < +mins[c]) al.push(`<div class="alert"><span>${esc(N[c])} por debajo del mínimo<br><span class="muted">Tu mínimo es ${fmt(+mins[c], 2)}</span></span><b class="num bad">${money(S.calc.balances[c], SHORT[c])}</b></div>`);
   const lb = lastBackup();
   if (S.ops.length && (!lb || Date.now() - lb > 3 * 864e5)) al.push(`<div class="alert"><span>${lb ? "Hace " + Math.floor((Date.now() - lb) / 864e5) + " días sin copia" : "Todavía no tienes copia"}<br><span class="muted">Tus datos solo están en este teléfono</span></span><button class="mini" data-act="share">Enviar copia</button></div>`);
-  for (const x of contacts()) { const o = owedOf(x.id); if (o > 0.004) al.push(`<div class="alert"><span>Te debe ${esc(ctName(x.id))}<br><span class="muted">${S.calc.recv.filter(z => z.contact === x.id).length} Zelle sin cobrar</span></span><b class="num">${money(o, "USDT")}</b></div>`); }
+  const owing = contacts().filter(x => owedOf(x.id) > 0.004);
+  if (owing.length > 1) al.push(`<div class="alert"><span>Te deben tus contactos<br><span class="muted">${owing.map(x => esc(x.name) + " " + fmt(owedOf(x.id), 2)).join(" · ")}</span></span><button class="mini" data-new="contacto">Ver</button></div>`);
+  else for (const x of owing) { const o = owedOf(x.id); if (o > 0.004) al.push(`<div class="alert"><span>Te debe ${esc(ctName(x.id))}<br><span class="muted">${S.calc.recv.filter(z => z.contact === x.id).length} Zelle sin cobrar</span></span><b class="num">${money(o, "USDT")}</b></div>`); }
   if (!initMode()) for (const c of E.CURS) if (S.calc.balances[c] < -1e-6) al.push(`<div class="alert"><span>Caja en negativo: ${esc(N[c])}<br><span class="muted">Anota la entrada que falta</span></span><b class="num bad">${money(S.calc.balances[c], SHORT[c])}</b></div>`);
   if (mo.missing) al.push(`<div class="alert"><span>${mo.missing} operación(es) sin tasa del día<br><span class="muted">Su ganancia se suma cuando haya tasa</span></span><button class="mini" data-new="tasas">Poner tasa</button></div>`);
   $("alerts").innerHTML = al.join("");
@@ -272,7 +274,7 @@ function renderBoxes() {
   $("payWrap").hidden = !gs.length;
   $("payList").innerHTML = gs.map(g => `<div class="lot"><div>${esc(gName(g.name))}<div class="m">${g.n} Zelle sin pagarle</div></div><div style="display:flex;align-items:center;gap:10px"><b class="num">${Object.entries(g.tot).map(([c, v]) => money(v, SHORT[c])).join(" + ")}</b><button class="mini" data-paygest="${esc(g.id)}">Pagar</button></div></div>`).join("");
   $("owedTot").textContent = money(S.calc.owedTotal, "USDT");
-  $("owedList").innerHTML = S.calc.recv.length ? S.calc.recv.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; return `<div class="lot"><div>${z.opening ? "Deuda del conteo" : "Zelle " + money(z.amount, "USD")}<div class="m">${esc(dayLabel(localDay(z.t)))}${z.opening ? "" : " · " + esc(gName(op.agentName))}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") : '<div class="empty">No te debe nada.</div>';
+  $("owedList").innerHTML = S.calc.recv.length ? S.calc.recv.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; return `<div class="lot"><div>${z.opening ? "Deuda del conteo" : "Zelle " + money(z.amount, "USD")}<div class="m">${contacts().length > 1 ? esc(ctName(z.contact)) + " · " : ""}${esc(dayLabel(localDay(z.t)))}${z.opening ? "" : " · " + esc(gName(op.agentName))}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") : '<div class="empty">No te deben nada.</div>';
   $("lotsTitle").textContent = "Lotes de " + N[S.box];
   const lots = S.calc.lots[S.box] || [];
   $("lotsList").innerHTML = lots.length ? lots.map(l => `<div class="lot"><div>${money(l.qty, SHORT[S.box])}<div class="m">${esc(lotSrc(l))} · ${esc(dayLabel(localDay(l.t)))}</div></div><div class="num" style="text-align:end">${esc(costLabel(l))}</div></div>`).join("") : '<div class="empty">Sin lotes en esta caja.</div>';
@@ -318,6 +320,8 @@ let form = null;
 function openSheet(kind, preset = {}) {
   if (!S.canWrite && kind !== "tasas") return;
   form = { kind, ...preset };
+  if (kind === "zelle" && !form.editId) { let last = {}; try { last = JSON.parse(localStorage.getItem("caja.lastZelle") || "{}"); } catch {} if (form.agent == null && cfg().agents.some(a => a.id === last.agent)) form.agent = last.agent; if (form.contact == null && contacts().some(x => x.id === last.contact)) form.contact = last.contact; }
+  if ((kind === "pago" || kind === "contacto") && form.contact == null) form.contact = [...contacts()].sort((x, y) => owedOf(y.id) - owedOf(x.id))[0].id;
   clearTimeout(sheetTimer); $("sheet").classList.remove("out");
   $("sheet").classList.add("on");
   $("pane").classList.remove("hascaps");
@@ -345,7 +349,7 @@ function drawForm() {
       `<label class="f"><span>Gestor</span><select id="fAg">${c.agents.map(a => `<option value="${esc(a.id)}" ${a.id === ag.id ? "selected" : ""}>${esc(a.name)} · ${fmt(a.pct)} % en ${a.pays}</option>`).join("")}</select></label>` +
       `<div class="two"><label class="f manual"><span>Monto que llegó (USD)</span><input id="fAmt" inputmode="decimal" placeholder="104" value="${esc(form.amount ?? "")}"></label><label class="f"><span>% del gestor</span><input id="fPct" inputmode="decimal" value="${esc(form.pct ?? ag.pct)}"></label></div>` +
       `<div class="f"><span>¿Ya le pagaste al gestor?</span><div class="seg" style="margin:0"><button data-later="0" class="${form.later ? "" : "on"}">Sí, ya le pagué</button><button data-later="1" class="${form.later ? "on" : ""}">Le debo</button></div></div>` +
-      ctSelect(form.contact) + `<div class="two"><label class="f"><span>% del contacto</span><input id="fCp" inputmode="decimal" value="${esc(form.cpct ?? ctOf(form.contact).pct)}"></label><label class="f manual"><span>N.º de confirmación</span><input id="fConf" value="${esc(form.conf ?? "")}" placeholder="opcional"></label></div>` +
+      ctSelect(form.contact) + `<div class="two"><label class="f"><span>% del contacto</span><input id="fCp" inputmode="decimal" value="${esc(form.cpct ?? fmt(+ctOf(form.contact).pct || 0, 2))}"></label><label class="f manual"><span>N.º de confirmación</span><input id="fConf" value="${esc(form.conf ?? "")}" placeholder="opcional"></label></div>` +
       `<div class="manual">` + when(form.tv) + `<div class="sum" id="fSum"></div></div><div class="err" id="fErr"></div><button class="save manual" id="fSave">Guardar Zelle</button><div id="capEnd"></div>`;
   } else if (k === "clasica") {
     p.innerHTML = head(form.editId ? "Editar Clásica" : "Recoger Clásica") +
@@ -482,7 +486,7 @@ function drawForm() {
     const L = (k2, v2, cls = "") => `<div><span class="muted">${k2}</span><b class="num ${cls}">${v2}</b></div>`;
     p.innerHTML = head("Panel del mes") +
       `<div class="hero" style="margin:0 0 12px"><div class="lbl">Ganancia neta del mes</div><div class="big num" style="font-size:38px">${usd(net)}</div>${goal ? `<div class="goalbar"><i style="width:${Math.max(0, Math.min(100, net / goal * 100)).toFixed(0)}%"></i></div><div style="font-size:14px">${Math.round(net / goal * 100)} % de tu meta de ${usd(goal)}</div>` : ""}</div>` +
-      `<div class="rep"><div class="lines">${L("Ganancia de los negocios", usd(gross))}${L("Gastos", usd(gastos), gastos < 0 ? "bad" : "")}${best ? L("Mejor día", esc(dayLabel(best[0])) + " · " + usd(best[1])) : ""}${L("Días con ganancia", Object.values(byDay).filter(v2 => v2 > 0).length)}</div></div>` +
+      `<div class="rep"><div class="lines">${L("Ganancia de los negocios", usd(gross))}${L("Gastos", usd(gastos), gastos < 0 ? "bad" : "")}${best && best[1] > 0 ? L("Mejor día", esc(dayLabel(best[0])) + " · " + usd(best[1])) : ""}${L("Días con ganancia", Object.values(byDay).filter(v2 => v2 > 0).length)}</div></div>` +
       `<div class="rep"><h3>Por negocio</h3><div class="lines">${Object.entries(cat).sort((x, y) => y[1] - x[1]).map(([k2, v2]) => L(esc(k2), (v2 >= 0 ? "+" : "") + usd(v2), v2 < 0 ? "bad" : "")).join("") || '<span class="muted">Todavía no hay ganancia este mes.</span>'}</div></div>` +
       `<div class="rep"><h3>Dónde está tu dinero</h3>${vals.sort((x, y) => y[1] - x[1]).map(([cc, u]) => `<div class="rrow"><span>${esc(N[cc])}</span><b class="num">${usd(u)} · ${Math.round(u / tot * 100)} %</b><div class="rbar"><i style="width:${Math.round(u / tot * 100)}%"></i></div></div>`).join("") || '<span class="muted">Sin saldos o sin tasas de hoy.</span>'}</div>` +
       `<label class="f"><span>Meta de ganancia del mes (USD)</span><input id="goalIn" inputmode="decimal" value="${goal ? esc(fmt(goal, 2)) : ""}" placeholder="por ejemplo 1500"></label>`;
@@ -714,6 +718,7 @@ async function saveForm() {
     if (form.editId) doc.edited = Date.now();
     for (const k in doc) if (doc[k] === "" || doc[k] == null || (Array.isArray(doc[k]) && !doc[k].length)) delete doc[k];
     await S.db.collection("ops").doc(id).set(doc);
+    if (doc.type === "zelle") try { localStorage.setItem("caja.lastZelle", JSON.stringify({ agent: doc.agentId, contact: doc.contact || "" })); } catch {}
     closeSheet();
     if (doc.type === "cambio" && !form?.editId) snack("Cambio guardado.", clientMsg(doc));
   } catch (e) { btn.disabled = false; btn.textContent = "Guardar"; $("fErr").textContent = e?.code === "quota_exceeded" ? "El teléfono no tiene espacio para guardar más: descarga una copia." : "No se pudo guardar. Inténtalo de nuevo."; }
@@ -1008,13 +1013,13 @@ function cierreHTML(day) {
   return `<div class="hero" style="margin:0 0 12px"><div class="lbl">${esc(dayTitle(day))}</div><div class="big num" style="font-size:38px">${usd(d.tot)}</div>${d.miss ? `<div style="font-size:14px">${d.miss} parte(s) sin tasa: falta sumarlas</div>` : ""}</div>` +
     `<div class="rep"><div class="lines">${Object.keys(d.cat).length ? Object.entries(d.cat).map(([k, v]) => L(k, (v >= 0 ? "+" : "") + usd(v))).join("") : '<span class="muted">Sin ganancia cerrada este día.</span>'}</div></div>` +
     `<div class="rep"><div class="lines">${L("Operaciones", d.ops.length)}${L("Zelle recibidos", d.zN + (d.zN ? " · " + money(d.zTot, "USD") : ""))}${L("Pagado a gestores", Object.entries(d.paidG).map(([c, v]) => money(v, SHORT[c])).join(" + ") || "0")}${L("Cobrado al contacto", money(d.cob, "USDT"))}${L("Cambios", d.cambios)}</div></div>` +
-    (isToday ? `<div class="rep"><h3>Saldos ahora</h3><div class="lines">${E.CURS.filter(c => Math.abs(S.calc.balances[c]) > 0.005).map(c => L(N[c], fmtC(S.calc.balances[c], c))).join("") || '<span class="muted">Sin saldos.</span>'}${S.calc.owedTotal > 0 ? L("Te debe tu contacto", money(S.calc.owedTotal, "USDT")) : ""}${payTotals().length ? L("Debes a gestores", payTotals().map(([c, v]) => money(v, SHORT[c])).join(" + ")) : ""}</div></div>` : "");
+    (isToday ? `<div class="rep"><h3>Saldos ahora</h3><div class="lines">${E.CURS.filter(c => Math.abs(S.calc.balances[c]) > 0.005).map(c => L(N[c], fmtC(S.calc.balances[c], c))).join("") || '<span class="muted">Sin saldos.</span>'}${contacts().filter(x => owedOf(x.id) > 0.004).map(x => L("Te debe " + ctName(x.id), money(owedOf(x.id), "USDT"))).join("")}${payTotals().length ? L("Debes a gestores", payTotals().map(([c, v]) => money(v, SHORT[c])).join(" + ")) : ""}</div></div>` : "");
 }
 function cierreText(day) {
   const d = cierreData(day), lines = [`Cierre: ${dayTitle(day).replace("Ganancia ", "")} (${day})`, `Ganancia: ${usd(d.tot)}${d.miss ? " (faltan tasas)" : ""}`];
   for (const [k, v] of Object.entries(d.cat)) lines.push(`  ${k}: ${usd(v)}`);
   lines.push(`Operaciones: ${d.ops.length}`, `Zelle: ${d.zN}${d.zN ? " · " + money(d.zTot, "USD") : ""}`, `Pagado a gestores: ${Object.entries(d.paidG).map(([c, v]) => money(v, SHORT[c])).join(" + ") || "0"}`, `Cobrado al contacto: ${money(d.cob, "USDT")}`);
-  if (day === today()) { lines.push("Saldos:"); for (const c of E.CURS) if (Math.abs(S.calc.balances[c]) > 0.005) lines.push(`  ${N[c]}: ${fmtC(S.calc.balances[c], c)}`); if (S.calc.owedTotal > 0) lines.push(`Te debe tu contacto: ${money(S.calc.owedTotal, "USDT")}`); if (payTotals().length) lines.push(`Debes a gestores: ${payTotals().map(([c, v]) => money(v, SHORT[c])).join(" + ")}`); }
+  if (day === today()) { lines.push("Saldos:"); for (const c of E.CURS) if (Math.abs(S.calc.balances[c]) > 0.005) lines.push(`  ${N[c]}: ${fmtC(S.calc.balances[c], c)}`); for (const x of contacts()) if (owedOf(x.id) > 0.004) lines.push(`Te debe ${ctName(x.id)}: ${money(owedOf(x.id), "USDT")}`); if (payTotals().length) lines.push(`Debes a gestores: ${payTotals().map(([c, v]) => money(v, SHORT[c])).join(" + ")}`); }
   return lines.join("\n");
 }
 
@@ -1127,6 +1132,7 @@ async function saveCaps() {
       for (const k in doc) if (doc[k] === "" || doc[k] == null) delete doc[k];
       await S.db.collection("ops").doc(newId()).set(doc);
     }
+    try { localStorage.setItem("caja.lastZelle", JSON.stringify({ agent: base.agentId, contact: base.contact || "" })); } catch {}
     closeSheet();
   } catch { $("capSave").disabled = false; $("fErr").textContent = "No se pudieron guardar todas. Revisa el historial antes de repetir."; }
 }
@@ -1218,6 +1224,7 @@ document.addEventListener("click", async e => {
     if (t.dataset.sure) { t.disabled = true; try { await S.db.collection("ops").doc(t.dataset.del).delete(); } catch { t.textContent = "No se pudo borrar"; } return; }
     t.dataset.sure = "1"; t.textContent = "¿Seguro? Toca otra vez para borrar"; setTimeout(() => { if (t.isConnected) { delete t.dataset.sure; t.textContent = "Borrar"; } }, 4000); return;
   }
+  if (t.id === "helpBtn") { const nb = [...document.querySelectorAll("#nav button")].find(b => b.dataset.go === "ajustes") || document.querySelectorAll("#nav button")[3]; nb?.click(); setTimeout(() => $("guide").scrollIntoView({ block: "start", behavior: "smooth" }), 60); return; }
   if (t.id === "addContact") { const list = contacts(); await saveCfg({ ...cfg(), contacts: [...list, { id: newId(), name: "Contacto " + (list.length + 1), pct: list[0].pct }] }); return; }
   if (t.dataset.delct) { const i = +t.dataset.delct, list = contacts(), x = list[i]; if (owedOf(x.id) > 0.004 || S.ops.some(o => (o.contact || "") === x.id)) { t.textContent = "!"; t.setAttribute("aria-label", "Tiene operaciones: no se puede quitar"); return; } if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = "?"; return; } await saveCfg({ ...cfg(), contacts: list.filter((_, j) => j !== i) }); return; }
   if (t.id === "addAgent") { const c = cfg(); await saveCfg({ ...c, agents: [...c.agents, { id: newId(), name: "Gestor " + (c.agents.length + 1), pct: 4, pays: "USD" }] }); return; }
