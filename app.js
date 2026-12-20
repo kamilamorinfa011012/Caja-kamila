@@ -131,6 +131,7 @@ const ICP = {
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   zel: '<path d="M15 8.5c-.6-1.2-1.8-2-3.4-2-2 0-3.3 1-3.3 2.4 0 3.3 7.2 1.7 7.2 5.1 0 1.5-1.4 2.6-3.5 2.6-1.7 0-3.1-.8-3.7-2.1M11.8 4v2.5M11.8 17v3"/><path d="M19 15v5M16.8 17.8 19 20l2.2-2.2"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
   calc: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8.5 6.5h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h3.5"/>',
   send: '<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 5v14"/>',
   scale: '<path d="M12 4v16M6 20h12M5 8h14"/><path d="M5 8 3 13a2.5 2.5 0 0 0 4 0zM19 8l-2 5a2.5 2.5 0 0 0 4 0z"/>',
@@ -628,6 +629,34 @@ async function takeShared() {
   } catch {}
 }
 
+/* ---------- dictado ---------- */
+const SAY_EX = ["zelle 104 Dario", "zelle 52 Ana le debo", "me pagó 300 usdt el contacto", "vendí 100 usdt a 1,03 a Pedro", "compré 200 usdt a 1,02", "cambié 100 dólares por 49 mil pesos", "vendí 200 usd a 520 por transferencia", "recogí 500 clásica", "pagué a Dario 100", "entrada 1000 usd", "saqué 50 dólares"];
+function runSay(text) {
+  const msg = $("sayMsg"), r = window.Say && Say.parse(text, cfg().agents);
+  if (!String(text || "").trim()) return;
+  if (!r) { msg.innerHTML = `No entendí “${esc(text)}”. <button class="lk" id="sayHelp">Ver ejemplos</button>`; return; }
+  msg.textContent = "Entendí: " + r.say + ". Revisa y guarda.";
+  $("sayIn").value = "";
+  const p = { ...r.preset };
+  for (const k of ["amount", "amt", "giveAmt", "getAmt", "rate"]) if (typeof p[k] === "number") p[k] = fmt(p[k], 6).replace(/\s/g, "");
+  for (const k in p) if (p[k] === undefined || p[k] === "") delete p[k];
+  openSheet(r.kind, p);
+}
+let rec = null;
+function startMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, btn = $("sayMic"), msg = $("sayMsg");
+  const kb = () => { msg.textContent = "Toca el cuadro y usa el micrófono del teclado para dictar."; $("sayIn").focus(); };
+  if (!SR) return kb();
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = "es-US"; rec.interimResults = true; rec.maxAlternatives = 1;
+  let final = "";
+  rec.onresult = e => { let txt = ""; for (const res of e.results) { txt += res[0].transcript; if (res.isFinal) final = txt; } $("sayIn").value = txt; };
+  rec.onerror = e => { if (e.error === "no-speech") msg.textContent = "No te escuché. Toca el micrófono e inténtalo otra vez."; else if (e.error === "not-allowed") msg.textContent = "Hace falta permitir el micrófono a la app."; else kb(); };
+  rec.onend = () => { btn.classList.remove("on"); rec = null; const v = final || $("sayIn").value; if (v.trim()) runSay(v); };
+  btn.classList.add("on"); msg.textContent = "Te escucho…";
+  try { rec.start(); } catch { btn.classList.remove("on"); rec = null; kb(); }
+}
+
 /* ---------- conteo y cuadre ---------- */
 function conteoDiffs() {
   const first = !S.ops.length, b = S.calc.balances, out = [];
@@ -837,6 +866,9 @@ document.addEventListener("click", async e => {
   if (t.dataset.dir) { form.dir = t.dataset.dir; readForm(); return drawForm(); }
   if (t.dataset.later !== undefined) { form.later = t.dataset.later === "1"; readForm(); return drawForm(); }
   if (t.dataset.edit) return openEdit(t.dataset.edit);
+  if (t.id === "sayMic") return startMic();
+  if (t.id === "sayHelp") { const ex = document.querySelector(".sayEx"); if (ex) { ex.remove(); return; } $("sayMsg").insertAdjacentHTML("afterend", `<div class="sayEx"><b>Puedes decir, por ejemplo:</b>${SAY_EX.map(x => `<button class="lk" data-sayex="${esc(x)}" style="text-align:start;text-decoration:none"><code>${esc(x)}</code></button>`).join("")}<span class="muted" style="font-size:13px">Siempre se abre el formulario para que revises antes de guardar.</span></div>`); return; }
+  if (t.dataset.sayex) { $("sayIn").value = t.dataset.sayex; document.querySelector(".sayEx")?.remove(); return; }
   if (t.dataset.rep) return openRepeat(t.dataset.rep);
   if (t.dataset.qmode) { form.mode = t.dataset.qmode; form.rateTouched = true; for (const b of t.parentElement.children) b.classList.toggle("on", b === t); return calcQuote(); }
   if (t.id === "qToCambio") { const q = { giveCur: form.giveCur, getCur: form.getCur, giveAmt: form.giveAmt, rate: form.rate, mode: form.mode, rateSet: true }; return openSheet("cambio", q); }
@@ -872,7 +904,7 @@ document.addEventListener("click", async e => {
   if (t.id === "copyAll") { const rows = [["fecha", "tipo", "detalle", "ganancia USD"], ...[...S.ops].sort((a, b) => a.t - b.t).map(o => [new Date(o.t).toLocaleString("es"), TYPES[o.type] || o.type, opTitle(o), fmt(S.calc.res[o.id]?.usd || 0, 2)])]; try { await navigator.clipboard.writeText(rows.map(r => r.join("\t")).join("\n") + "\n\nDATOS\n" + JSON.stringify(S.ops)); $("copyMsg").textContent = "Copiado."; } catch { $("copyMsg").textContent = "No se pudo copiar."; } return; }
 });
 $("sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && form) closeSheet(); if (e.key === "Enter" && e.target.id === "lockPin") tryUnlock(); });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "sayIn") { e.preventDefault(); runSay(e.target.value); } if (e.key === "Escape" && form) closeSheet(); if (e.key === "Enter" && e.target.id === "lockPin") tryUnlock(); });
 document.addEventListener("input", e => {
   const el = e.target;
   if (el.id === "fWa") form.edited = parseNum($("fRate")?.value) > 0 ? "get" : "manual";

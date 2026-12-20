@@ -77,6 +77,8 @@ header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 8px}
   <section class="view on" id="v-inicio">
     <div class="hero"><div class="lbl">Ganancia de hoy</div><div class="big num" id="hToday">—</div>
       <div class="row"><div>Semana<b class="num" id="hWeek">—</b></div><div>Mes<b class="num" id="hMonth">—</b></div><div>Operaciones hoy<b class="num" id="hCount">0</b></div></div></div>
+    <div class="say"><input id="sayIn" placeholder="Dicta o escribe: zelle 104 Dario" enterkeyhint="go" autocomplete="off" autocapitalize="none"><button class="mic" id="sayMic" aria-label="Dictar"><i data-ic="mic"></i></button></div>
+    <p class="muted sayMsg" id="sayMsg"><button class="lk" id="sayHelp">¿Qué puedo decir?</button></p>
     <div class="sec"><h2>Mis saldos</h2><button class="mini" data-go="cajas">Ver cajas</button></div>
     <div class="saldos" id="saldos"></div>
     <div class="alerts" id="alerts"></div>
@@ -200,6 +202,14 @@ nav button.on{color:var(--acc);background:var(--card);box-shadow:var(--shadow)}
 .stmt{display:grid;gap:0}.stmt .lot{font-size:14px}
 .warnr,.stmt .m.warnr{color:var(--bad);font-weight:600}
 input[type=search]{-webkit-appearance:none;appearance:none}
+
+.say{display:flex;gap:8px;margin:0 0 4px}.say input{flex:1;min-height:52px;border-radius:16px;background:var(--card);border:0;box-shadow:var(--shadow);padding:10px 14px}
+.mic{flex:none;width:52px;height:52px;border-radius:16px;border:0;background:var(--acc);color:var(--onAcc);display:grid;place-items:center}
+.mic.on{background:var(--bad);color:#fff;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.7}}
+.sayMsg{font-size:13px;margin:2px 4px 14px;min-height:18px}
+.lk{border:0;background:none;padding:0;color:var(--acc);font:inherit;font-weight:600;text-decoration:underline}
+.sayEx{font-size:14px;margin:0 0 14px;padding:12px 14px;background:var(--card);border-radius:14px;box-shadow:var(--shadow);display:grid;gap:4px}.sayEx code{font-family:inherit;font-weight:600}
 /* íconos y saldos */
 .tone-amber{--c:light-dark(#b45309,#fbbf24)}.tone-orange{--c:light-dark(#c2410c,#fb923c)}.tone-green{--c:light-dark(#15803d,#4ade80)}.tone-blue{--c:light-dark(#1d4ed8,#93c5fd)}.tone-teal{--c:light-dark(#0f766e,#5eead4)}.tone-sky{--c:light-dark(#0369a1,#7dd3fc)}.tone-violet{--c:light-dark(#6d28d9,#c4b5fd)}.tone-purple{--c:light-dark(#6d1ed4,#b794ff)}.tone-rose{--c:light-dark(#be185d,#f9a8d4)}.tone-red{--c:light-dark(#b42318,#ff8a80)}
 .ic{width:22px;height:22px;flex:none;display:block}
@@ -242,6 +252,7 @@ nav button .ic{width:22px;height:22px}
 <script src="ocrparse.js"></script>
 <script src="tesseract.min.js"></script>
 <script src="ocr.js"></script>
+<script src="say.js"></script>
 <script src="app.js"></script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 </body>
