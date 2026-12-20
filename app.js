@@ -40,7 +40,7 @@ const owedOf = (id, calc = S.calc) => calc.owedBy?.[id || ""] || 0;
 const ctSelect = (sel, withOwed) => contacts().length < 2 ? "" : `<label class="f"><span>Contacto</span><select id="fCt">${contacts().map(x => `<option value="${esc(x.id)}" ${x.id === (sel || "") ? "selected" : ""}>${esc(x.name)} · ${fmt(+x.pct || 0, 2)} %${withOwed ? " · debe " + fmt(owedOf(x.id), 2) : ""}</option>`).join("")}</select></label>`;
 
 /* ---------- carga ---------- */
-const APP_VER = 34;
+const APP_VER = 35;
 async function boot() {
   fillIcons();
   try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
@@ -264,7 +264,7 @@ function pairRow(buy, sell) {
   const meta = [`${fmtR(+buy.giveAmt / +buy.getAmt)} → ${fmtR(+sell.getAmt / +sell.giveAmt)} ${esc(SHORT[sell.getCur])}`, who, left > 0.004 ? `te quedan ${money(left, A)}` : ""].filter(Boolean).join(" · ");
   return `<div class="op" data-id="${esc(sell.id)}"><span class="tile sm tone-amber">${ico("swap")}</span><div><div class="t">Compra y venta · ${money(+buy.getAmt, A)}</div><div class="m">${timeLabel(buy.t)} · ${meta}</div></div><div class="p num">${profitCell(sell, { ...rs, genUSD: 0 })}</div>` +
     `<div class="pairDetail">${opRow(buy)}${opRow(sell)}</div>` +
-    (S.canWrite ? `<div class="acts"><button class="mini danger" data-delpair="${esc(buy.id)},${esc(sell.id)}">Borrar las dos</button><span class="muted" style="font-size:13px;align-self:center">Toca cada parte para editarla</span></div>` : "") + `</div>`;
+    (S.canWrite ? `<div class="acts">${buy.giveCur === sell.getCur && Math.abs(+sell.getAmt - +buy.giveAmt) > 0.5 && +sell.rate > 0 ? `<button class="mini" data-keepfix="${esc(sell.id)}">Me quedé la diferencia en ${esc(A)}</button>` : ""}<button class="mini danger" data-delpair="${esc(buy.id)},${esc(sell.id)}">Borrar las dos</button><span class="muted" style="font-size:13px;align-self:center">Toca cada parte para editarla</span></div>` : "") + `</div>`;
 }
 function opRow(op) {
   const r = S.calc.res[op.id] || { info: [], warn: [], usd: 0, genUSD: 0, profit: {} };
@@ -441,9 +441,8 @@ function drawForm() {
       `<div class="two"><label class="f"><span>Pago con</span><select id="dB">${curOpts(form.b)}</select></label><label class="f"><span>Precio por 1</span><input id="dBr" inputmode="decimal" value="${esc(form.br ?? "")}" placeholder="1140 o 1,01"></label></div>` +
       `<label class="f"><span>Pagué en total</span><input id="dPaid" inputmode="decimal" value="${esc(form.paid ?? "")}" placeholder="se calcula solo; cámbialo si fue otro"></label>` +
       `<label class="f"><span>Le compré a</span><input id="dWs" list="whoList2" value="${esc(form.ws ?? "")}" placeholder="opcional"></label>` +
-      `<div class="grp">Vendo</div><label class="f"><span>Cuánto vendí</span><input id="dQs" inputmode="decimal" value="${esc(form.qs ?? "")}" placeholder="todo lo que compré"></label><div class="two"><label class="f"><span>Me pagan en</span><select id="dC">${curOpts(form.c)}</select></label><label class="f"><span>Precio por 1</span><input id="dSr" inputmode="decimal" value="${esc(form.sr ?? "")}" placeholder="1,03 o 1180"></label></div>` +
+      `<div class="grp">Vendo</div><div class="seg" id="dKeepSeg"><button data-keep="1">Me quedo la diferencia</button><button data-keep="0">Vendí todo</button></div><p class="muted" id="dKeepTip" style="font-size:13px;margin:-4px 0 10px"></p><label class="f"><span>Cuánto vendí</span><input id="dQs" inputmode="decimal" value="${esc(form.qs ?? "")}" placeholder="todo lo que compré"></label><div class="two"><label class="f"><span>Me pagan en</span><select id="dC">${curOpts(form.c)}</select></label><label class="f"><span>Precio por 1</span><input id="dSr" inputmode="decimal" value="${esc(form.sr ?? "")}" placeholder="1,03 o 1180"></label></div>` +
       `<label class="f"><span>Me pagaron en total</span><input id="dGot" inputmode="decimal" value="${esc(form.got ?? "")}" placeholder="se calcula solo; cámbialo si fue otro"></label>` +
-      `<button class="chip" id="dSame" style="margin:-4px 0 12px">Recuperé lo mismo que pagué</button>` +
       `<label class="f"><span>Le vendí a</span><input id="dWb" list="whoList2" value="${esc(form.wb ?? "")}" placeholder="opcional"><datalist id="whoList2">${[...new Set(S.ops.map(o => o.who).filter(Boolean))].map(w => `<option value="${esc(w)}">`).join("")}</datalist></label>` +
       when(form.tv) + `<div class="sum" id="fSum"></div><div class="err" id="fErr"></div><button class="save" id="fSave">Guardar compra y venta</button>`;
   } else if (k === "puente") {
@@ -633,12 +632,19 @@ function readDoble() {
   // El total manda si lo escribiste tú (por el redondeo de la cantidad); si no, se calcula.
   // Se puede vender solo una parte: lo demás se queda en la caja.
   // Si no sabes cuánto vendiste pero sí cuánto te pagaron, la cantidad vendida sale del total ÷ precio.
-  const qs0 = parseNum(form.qs), gotIn = parseNum(v("dGot"));
+  const qs0 = form.qsAuto ? NaN : parseNum(form.qs), gotIn = parseNum(v("dGot"));
   let qs = qs0 > 0 ? qs0 : q;
   if (!(qs0 > 0) && form.gotEd && gotIn > 0 && sr > 0) qs = Math.min(q, Math.round(gotIn / sr * 1e6) / 1e6);
   let paid = q * br, got = qs * sr;
   if (isPeso(form.b)) paid = Math.round(paid); if (isPeso(form.c)) got = Math.round(got);
   if (form.paidEd && parseNum(v("dPaid")) > 0) paid = parseNum(v("dPaid")); else if ($("dPaid") && paid > 0) $("dPaid").value = fmtC(paid, form.b);
+  // "Me quedo la diferencia": te pagan lo mismo que pagaste y vendes menos; lo que sobra se queda en tu caja.
+  const keep = form.keep ?? (form.b === form.c);
+  if ($("dKeepSeg")) { for (const bt of $("dKeepSeg").children) bt.classList.toggle("on", (bt.dataset.keep === "1") === keep); $("dKeepTip").textContent = keep ? `Te pagan lo mismo que pagaste y vendes menos ${SHORT[form.a] || ""}: lo que sobra es tu ganancia y se queda en tu caja.` : `Vendes todo lo comprado; la ganancia entra en ${SHORT[form.c] || ""}.`; }
+  if (keep && !(qs0 > 0) && !form.gotEd && paid > 0 && sr > 0 && form.b === form.c) {
+    got = paid; qs = Math.min(q, Math.round(paid / sr * 1e6) / 1e6); form.qsAuto = true;
+    if ($("dQs")) $("dQs").value = fmt(qs, 2);
+  } else if (form.qsAuto && $("dQs")) { $("dQs").value = ""; form.qsAuto = false; qs = q; got = qs * sr; if (isPeso(form.c)) got = Math.round(got); }
   if (form.gotEd && parseNum(v("dGot")) > 0) got = parseNum(v("dGot")); else if ($("dGot") && got > 0) $("dGot").value = fmtC(got, form.c);
   form.paid = $("dPaid")?.value; form.got = $("dGot")?.value;
   return { q, qs, br: form.paidEd && q > 0 ? paid / q : br, sr: form.gotEd && qs > 0 ? got / qs : sr, paid, got };
@@ -1216,6 +1222,7 @@ document.addEventListener("click", async e => {
   if (t.dataset.fixdot) { const inp = $(t.dataset.fixdot); if (inp) { inp.value = inp.value.replace(".", ","); inp.dispatchEvent(new Event("input", { bubbles: true })); inp.parentElement.querySelector(".numhint")?.remove(); } return; }
   if (t.dataset.tosimple) return openSheet("cambio");
   if (t.dataset.topuente) return openSheet("puente");
+  if (t.dataset.keep && form?.kind === "doble") { form.keep = t.dataset.keep === "1"; form.gotEd = false; if (form.qsAuto) { form.qs = ""; form.qsAuto = false; if ($("dQs")) $("dQs").value = ""; } return calcForm(); }
   if (t.id === "dSame") { const d0 = readDoble(); if (d0.paid > 0) { $("dGot").value = fmtC(d0.paid, form.c); $("dQs").value = ""; form.qs = ""; form.gotEd = true; } return calcForm(); }
   if (t.id === "dSwap") { readDoble(); const pb = parseNum(form.br), tot = parseNum(form.q); Object.assign(form, { a: form.b, b: form.a, q: pb > 0 && tot > 0 ? fmt(tot / pb, 2) : "", paid: tot > 0 ? fmt(tot, 2) : "", paidEd: tot > 0, qAuto: false }); if (form.c === form.a) form.c = form.b; return drawForm(); }
   if (t.dataset.pend !== undefined) { form.pend = t.dataset.pend || ""; readForm(); return drawForm(); }
@@ -1258,6 +1265,12 @@ document.addEventListener("click", async e => {
     t.dataset.sure = "1"; t.textContent = "¿Seguro? Toca otra vez para borrar"; setTimeout(() => { if (t.isConnected) { delete t.dataset.sure; t.textContent = "Borrar"; } }, 4000); return;
   }
   if (t.id === "helpBtn") { const nb = [...document.querySelectorAll("#nav button")].find(b => b.dataset.go === "ajustes") || document.querySelectorAll("#nav button")[3]; nb?.click(); $("guide").open = true; setTimeout(() => $("guide").scrollIntoView({ block: "start", behavior: "smooth" }), 60); return; }
+  if (t.dataset.keepfix) {
+    const sell = S.ops.find(o => o.id === t.dataset.keepfix), buy = sell && S.ops.find(o => o.id === sell.pair); if (!sell || !buy) return;
+    const got = +buy.giveAmt, qs = Math.round(got / +sell.rate * 1e6) / 1e6;
+    if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = `Vendiste ${fmt(qs, 2)} y te quedan ${fmt(+buy.getAmt - qs, 2)}: toca otra vez`; return; }
+    t.disabled = true; const { id, ...rest } = sell; try { await S.db.collection("ops").doc(sell.id).set({ ...rest, giveAmt: qs, getAmt: got, edited: Date.now() }); } catch { t.textContent = "No se pudo cambiar"; } return;
+  }
   if (t.dataset.card) return openSheet("tarjeta", { cur: t.dataset.card });
   if (t.dataset.crange) { form.range = t.dataset.crange; return drawForm(); }
   if (t.dataset.lots) { S.box = t.dataset.lots; closeSheet(); go("cajas"); renderBoxes(); setTimeout(() => $("lotsTitle").scrollIntoView({ block: "start", behavior: "smooth" }), 80); return; }
@@ -1284,6 +1297,7 @@ document.addEventListener("input", e => {
   if (el.id === "fWho") suggestRate();
   if (el.id === "dPaid") form.paidEd = !!el.value.trim();
   if (el.id === "dGot") form.gotEd = !!el.value.trim();
+  if (el.id === "dQs") form.qsAuto = false;
   if (el.id === "dQ") { form.paidEd = false; form.qAuto = false; }
   if (el.id === "dBr" && !form.qAuto) form.paidEd = false;
   if (el.id === "dQ" || el.id === "dSr") form.gotEd = false;
