@@ -132,6 +132,21 @@
       const dir = W.salida.test(t) ? "out" : "in";
       return { kind: "aporte", preset: { dir, amt: n0, cur: curs[0]?.c || "USD" }, say: `${dir === "out" ? "Salida" : "Entrada"} ${n0} ${curs[0]?.c || "USD"}` };
     }
+    // Compra y venta en una frase: "compré 97 usdt a 1140 y los vendí a 1,03 a Angel"
+    const ym = /^(.*\b(?:compre|compro|cogi|agarre)\b.*?)\s+y\s+(?:lo |los |la |las )?(?:vendi|vendo|solte|le vendi)\b(.*)$/.exec(t);
+    if (ym) {
+      const p1 = ym[1], p2 = ym[2], n1 = numbers(p1), n2 = numbers(p2), c1 = currencies(p1), c2 = currencies(p2);
+      if (n1.length && n2.length) {
+        const a = nearCur(c1, n1[0].end) || c1[0]?.c || "USDT", b = c1.find(c => c.c !== a)?.c || (n1[1] && n1[1].v < 20 ? (a === "USD" ? "USDT" : "USD") : "CUP");
+        const c = c2.find(x => x.c !== a)?.c || (n2[0].v < 20 ? (a === "USD" ? "USDT" : "USD") : "CUP");
+        const preset = { a, q: n1[0].v, b, br: n1[1]?.v, c, sr: n2[0].v };
+        const dl = x => ["USD", "USDT", "USDC", "CLA"].includes(x);
+        if (dl(a) && dl(c) && preset.sr > 50 && preset.sr < 200) preset.sr /= 100;
+        if (dl(a) && dl(b) && preset.br > 50 && preset.br < 200) preset.br /= 100;
+        const ws = person(p1), wb = person(p2); if (ws) preset.ws = ws; if (wb) preset.wb = wb;
+        return { kind: "doble", preset, say: `Compra de ${preset.q} ${a} a ${preset.br ?? "?"} ${b} y venta a ${preset.sr} ${c}${wb ? " · " + wb : ""}` };
+      }
+    }
     // Cambios: vendí / compré / cambié
     const sell = W.sell.test(t), buy = !sell && W.buy.test(t), swap = W.swap.test(t) || / por /.test(t);
     if ((sell || buy || swap) && nums.length) {

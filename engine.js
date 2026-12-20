@@ -106,7 +106,11 @@
       const pieces = [];
       let rem = qty;
       const order = [];
-      for (const k of pick || []) { const l = lots[cur].find(x => x.id === k); if (l && !order.includes(l)) order.push(l); }
+      for (const k of pick || []) {
+        // "op:ID" = lo que entró con esa operación (compra y venta en un solo paso).
+        if (String(k).startsWith("op:")) { const pre = k.slice(3) + ":"; for (const l of lots[cur]) if (l.id.startsWith(pre) && !order.includes(l)) order.push(l); continue; }
+        const l = lots[cur].find(x => x.id === k); if (l && !order.includes(l)) order.push(l);
+      }
       // Automático: primero lo comprado (lotes con costo), del más antiguo al más nuevo; el dinero propio al final.
       // El saldo que pusiste tú (aportes y conteo) también va al final, aunque tenga costo en otra moneda.
       for (const l of lots[cur]) if (!order.includes(l) && !isSelf(l.cost, cur, l.qty) && l.src !== "Aporte") order.push(l);
