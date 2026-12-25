@@ -37,10 +37,13 @@ const contacts = () => { const c = cfg(); return c.contacts?.length ? c.contacts
 const ctOf = id => contacts().find(x => x.id === (id || "")) || contacts()[0];
 const ctName = id => contacts().length > 1 ? ctOf(id).name : "tu contacto";
 const owedOf = (id, calc = S.calc) => calc.owedBy?.[id || ""] || 0;
-const ctSelect = (sel, withOwed) => contacts().length < 2 ? "" : `<label class="f"><span>Contacto</span><select id="fCt">${contacts().map(x => `<option value="${esc(x.id)}" ${x.id === (sel || "") ? "selected" : ""}>${esc(x.name)} · ${fmt(+x.pct || 0, 2)} %${withOwed ? " · debe " + fmt(owedOf(x.id), 2) : ""}</option>`).join("")}</select></label>`;
+const zName = op => op.via === "paypal" ? "PayPal" : "Zelle";
+const hasPP = x => (x.services || ["zelle"]).includes("paypal");
+const ctList = via => via === "paypal" ? contacts().filter(hasPP) : contacts();
+const ctSelect = (sel, withOwed, via) => ctList(via).length < 2 && !(via === "paypal" && ctList(via).length === 1) ? "" : `<label class="f"><span>Contacto</span><select id="fCt">${ctList(via).map(x => `<option value="${esc(x.id)}" ${x.id === (sel || "") ? "selected" : ""}>${esc(x.name)} · ${x.mode === "div" ? "÷" : "−"}${fmt(+x.pct || 0, 2)} %${withOwed ? " · debe " + fmt(owedOf(x.id), 2) : ""}</option>`).join("")}</select></label>`;
 
 /* ---------- carga ---------- */
-const APP_VER = 41;
+const APP_VER = 42;
 async function boot() {
   fillIcons();
   try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
@@ -197,14 +200,14 @@ function renderHome() {
   const pay = payTotals();
   if (pay.length) al.push(`<div class="alert"><span>Debes a tus gestores<br><span class="muted">${S.calc.payables.length} Zelle sin pagarles</span></span><span style="display:grid;justify-items:end;gap:4px"><b class="num">${pay.map(([c, v]) => money(v, SHORT[c])).join(" + ")}</b><button class="mini" data-go="cajas">Ver</button></span></div>`);
   const old = S.calc.recv.filter(z => !z.opening && Date.now() - z.t > 3 * 864e5);
-  if (old.length) al.push(`<div class="alert"><span>${old.length} Zelle sin cobrar hace más de 3 días<br><span class="muted">${money(old.reduce((s, z) => s + z.left, 0), "USDT")} · el más viejo del ${esc(dayLabel(localDay(Math.min(...old.map(z => z.t)))).toLowerCase())}</span></span><button class="mini" data-new="contacto">Ver</button></div>`);
+  if (old.length) al.push(`<div class="alert"><span>${old.length} envíos sin cobrar hace más de 3 días<br><span class="muted">${money(old.reduce((s, z) => s + z.left, 0), "USDT")} · el más viejo del ${esc(dayLabel(localDay(Math.min(...old.map(z => z.t)))).toLowerCase())}</span></span><button class="mini" data-new="contacto">Ver</button></div>`);
   const mins = cfg().mins || {};
   for (const c of E.CURS) if (+mins[c] > 0 && S.calc.balances[c] >= -1e-6 && S.calc.balances[c] < +mins[c]) al.push(`<div class="alert"><span>${esc(N[c])} por debajo del mínimo<br><span class="muted">Tu mínimo es ${fmt(+mins[c], 2)}</span></span><b class="num bad">${money(S.calc.balances[c], SHORT[c])}</b></div>`);
   const lb = lastBackup();
   if (S.ops.length && (!lb || Date.now() - lb > 3 * 864e5)) al.push(`<div class="alert"><span>${lb ? "Hace " + Math.floor((Date.now() - lb) / 864e5) + " días sin copia" : "Todavía no tienes copia"}<br><span class="muted">Tus datos solo están en este teléfono</span></span><button class="mini" data-act="share">Enviar copia</button></div>`);
   const owing = contacts().filter(x => owedOf(x.id) > 0.004);
   if (owing.length > 1) al.push(`<div class="alert"><span>Te deben tus contactos<br><span class="muted">${owing.map(x => esc(x.name) + " " + fmt(owedOf(x.id), 2)).join(" · ")}</span></span><button class="mini" data-new="contacto">Ver</button></div>`);
-  else for (const x of owing) { const o = owedOf(x.id); if (o > 0.004) al.push(`<div class="alert"><span>Te debe ${esc(ctName(x.id))}<br><span class="muted">${S.calc.recv.filter(z => z.contact === x.id).length} Zelle sin cobrar</span></span><b class="num">${money(o, "USDT")}</b></div>`); }
+  else for (const x of owing) { const o = owedOf(x.id); if (o > 0.004) al.push(`<div class="alert"><span>Te debe ${esc(ctName(x.id))}<br><span class="muted">${S.calc.recv.filter(z => z.contact === x.id).length} envíos sin cobrar</span></span><b class="num">${money(o, "USDT")}</b></div>`); }
   if (!initMode()) for (const c of E.CURS) if (S.calc.balances[c] < -1e-6) al.push(`<div class="alert"><span>Caja en negativo: ${esc(N[c])}<br><span class="muted">Anota la entrada que falta</span></span><b class="num bad">${money(S.calc.balances[c], SHORT[c])}</b></div>`);
   if (mo.missing) al.push(`<div class="alert"><span>${mo.missing} operación(es) sin tasa del día<br><span class="muted">Su ganancia se suma cuando haya tasa</span></span><button class="mini" data-new="tasas">Poner tasa</button></div>`);
   $("alerts").innerHTML = al.join("");
@@ -218,7 +221,7 @@ function opTitle(op) {
   if (op.type === "zelle" && op.opening) return "Deuda de " + ctName(op.contact) + " al hacer el conteo " + money(+op.owed, "USDT");
   if (op.type === "deudagestor") return (+op.amt > 0 ? "Deuda con " + gName(op.agentName) + " al contar " : "Ajuste: le debes a " + gName(op.agentName) + " ") + money(Math.abs(+op.amt), SHORT[op.cur] || op.cur) + (+op.amt > 0 ? "" : " menos");
   if (op.type === "ajdeuda") return "Ajuste: " + ctName(op.contact) + " debe " + money(+op.amt, "USDT") + " menos";
-  if (op.type === "zelle") return "Zelle " + money(+op.amount, "USD");
+  if (op.type === "zelle") return zName(op) + " " + money(+op.amount, "USD");
   if (op.type === "pago") return "Pago de " + ctName(op.contact) + " " + money(+op.amt, op.cur || "USDT");
   if (op.kind === "clasica") return "Clásica " + fmt(+op.getAmt, 2) + " · pagaste " + money(+op.giveAmt, "USD");
   if (op.type === "cambio") return money(+op.giveAmt, SHORT[op.giveCur]) + " → " + money(+op.getAmt, SHORT[op.getCur]);
@@ -298,13 +301,13 @@ function renderBoxes() {
   $("payWrap").hidden = !gs.length;
   $("payList").innerHTML = gs.map(g => `<div class="lot"><div>${esc(gName(g.name))}<div class="m">${g.n} Zelle sin pagarle</div></div><div style="display:flex;align-items:center;gap:10px"><b class="num">${Object.entries(g.tot).map(([c, v]) => money(v, SHORT[c])).join(" + ")}</b><button class="mini" data-paygest="${esc(g.id)}">Pagar</button></div></div>`).join("");
   $("owedTot").textContent = money(S.calc.owedTotal, "USDT");
-  $("owedList").innerHTML = S.calc.recv.length ? S.calc.recv.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; return `<div class="lot"><div>${z.opening ? "Deuda del conteo" : "Zelle " + money(z.amount, "USD")}<div class="m">${contacts().length > 1 ? esc(ctName(z.contact)) + " · " : ""}${esc(dayLabel(localDay(z.t)))}${z.opening ? "" : " · " + esc(gName(op.agentName))}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") : '<div class="empty">No te deben nada.</div>';
+  $("owedList").innerHTML = S.calc.recv.length ? S.calc.recv.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; return `<div class="lot"><div>${z.opening ? "Deuda del conteo" : zName(op) + " " + money(z.amount, "USD")}<div class="m">${contacts().length > 1 ? esc(ctName(z.contact)) + " · " : ""}${esc(dayLabel(localDay(z.t)))}${z.opening ? "" : " · " + esc(gName(op.agentName))}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") : '<div class="empty">No te deben nada.</div>';
   $("lotsTitle").textContent = "Lotes de " + N[S.box];
   const lots = S.calc.lots[S.box] || [];
   $("lotsList").innerHTML = lots.length ? lots.map(l => `<div class="lot"><div>${money(l.qty, SHORT[S.box])}<div class="m">${esc(lotSrc(l))} · ${esc(dayLabel(localDay(l.t)))}</div></div><div class="num" style="text-align:end">${esc(costLabel(l))}</div></div>`).join("") : '<div class="empty">Sin lotes en esta caja.</div>';
 }
 function costLabel(l) { const ks = Object.keys(l.cost); if (ks.length === 1) { const c = ks[0], per = l.cost[c] / l.qty; if (c === E.key(l.cur)) return "propio"; return "costó " + money(l.cost[c], SHORT[c]) + `\n(${fmt(per, 4)} c/u)`; } return "costo mixto"; }
-function lotSrc(l) { const op = S.ops.find(o => o.id === l.origin); if (op?.type === "zelle") return "Zelle " + money(+op.amount, "USD"); if (op?.type === "cambio") return "Cambio" + (op.who ? " con " + op.who : ""); if (op?.type === "aporte") return "Entrada"; return l.src || "Lote"; }
+function lotSrc(l) { const op = S.ops.find(o => o.id === l.origin); if (op?.type === "zelle") return zName(op) + " " + money(+op.amount, "USD"); if (op?.type === "cambio") return "Cambio" + (op.who ? " con " + op.who : ""); if (op?.type === "aporte") return "Entrada"; return l.src || "Lote"; }
 
 function renderHist() {
   const T = [["all", "Todo"], ["zelle", "Zelle"], ["pago", "Pagos"], ["pagogestor", "A gestores"], ["cambio", "Cambios"], ["aporte", "Entradas"]];
@@ -334,7 +337,7 @@ function renderSettings() {
   $("lastBk").textContent = lb ? "Última copia: " + dayLabel(localDay(lb)).toLowerCase() + ", " + timeLabel(lb) : "Todavía no has hecho ninguna copia.";
   if (!$("pinBox").contains(document.activeElement)) drawPinBox();
   if (!$("mins").contains(document.activeElement)) { const mn = c.mins || {}; $("mins").innerHTML = E.CURS.map(k => `<label class="f"><span>${esc(N[k])}</span><input data-min="${k}" inputmode="decimal" value="${mn[k] ? esc(fmt(+mn[k], 2)) : ""}" placeholder="sin aviso"></label>`).join(""); }
-  const cb = $("contacts"); if (!(document.activeElement && cb.contains(document.activeElement))) cb.innerHTML = contacts().map((x, i) => `<div class="agent"><label class="f" style="margin:0;grid-column:1/3"><span>Nombre</span><input data-ct="${i}" data-k="name" value="${esc(x.name)}"></label>${i ? `<button class="x" data-delct="${i}" aria-label="Quitar ${esc(x.name)}">×</button>` : "<span></span>"}<label class="f" style="margin:0;grid-column:1/3"><span>% que te resta</span><input data-ct="${i}" data-k="pct" inputmode="decimal" value="${esc(fmt(+x.pct || 0, 2))}"></label></div>`).join("");
+  const cb = $("contacts"); if (!(document.activeElement && cb.contains(document.activeElement))) cb.innerHTML = contacts().map((x, i) => `<div class="agent"><label class="f" style="margin:0;grid-column:1/3"><span>Nombre</span><input data-ct="${i}" data-k="name" value="${esc(x.name)}"></label>${i ? `<button class="x" data-delct="${i}" aria-label="Quitar ${esc(x.name)}">×</button>` : "<span></span>"}<label class="f" style="margin:0"><span>Su %</span><input data-ct="${i}" data-k="pct" inputmode="decimal" value="${esc(fmt(+x.pct || 0, 2))}"></label><label class="f" style="margin:0"><span>Te paga</span><select data-ct="${i}" data-k="mode"><option value="sub" ${x.mode !== "div" ? "selected" : ""}>Restando</option><option value="div" ${x.mode === "div" ? "selected" : ""}>Dividiendo</option></select></label><label style="grid-column:1/3;display:flex;gap:10px;align-items:center;font-size:15px;margin:2px 0 4px"><input type="checkbox" data-ct="${i}" data-k="pp" ${hasPP(x) ? "checked" : ""} style="width:22px;height:22px"> También confirma PayPal</label></div>`).join("");
   if (document.activeElement !== $("clapct")) $("clapct").value = fmt(c.claPct ?? 7, 2);
 }
 async function saveCfg(next) { if (!S.loaded.cfg) return; await S.db.doc("cfg/main").set(next); }
@@ -367,14 +370,18 @@ function drawForm() {
   const p = $("pane"), k = form.kind, c = cfg();
   if (k === "zelle") {
     const ag = c.agents.find(a => a.id === form.agent) || c.agents[0] || { id: "", name: "Gestor", pct: 4, pays: "USD" };
-    form.agent = ag.id;
-    p.innerHTML = head(form.editId ? "Editar Zelle" : "Nuevo Zelle") +
+    form.agent = ag.id; form.via ||= "zelle";
+    const anyPP = contacts().some(hasPP), zn = form.via === "paypal" ? "PayPal" : "Zelle";
+    if (form.via === "paypal" && !hasPP(ctOf(form.contact))) { const f0 = contacts().find(hasPP); if (f0) { form.contact = f0.id; form.cpct = null; } else form.via = "zelle"; }
+    const ctNow = ctOf(form.contact);
+    p.innerHTML = head(form.editId ? "Editar " + zn : "Nuevo " + zn) +
+      (anyPP ? `<div class="seg"><button data-via="zelle" class="${form.via === "zelle" ? "on" : ""}">Zelle</button><button data-via="paypal" class="${form.via === "paypal" ? "on" : ""}">PayPal</button></div>` : "") +
       (form.editId ? "" : `<div class="cap"><b>Leer capturas</b><p class="muted" style="margin:4px 0 8px;font-size:14px">Elige una o varias capturas: leo el monto, la fecha y el número de confirmación. La imagen no se guarda.</p><input type="file" id="capIn" accept="image/*" multiple><div id="capOut"></div></div>`) +
       `<label class="f"><span>Gestor</span><select id="fAg">${c.agents.map(a => `<option value="${esc(a.id)}" ${a.id === ag.id ? "selected" : ""}>${esc(a.name)} · ${fmt(a.pct)} % en ${a.pays}</option>`).join("")}</select></label>` +
       `<div class="two"><label class="f manual"><span>Monto que llegó (USD)</span><input id="fAmt" inputmode="decimal" placeholder="104" value="${esc(form.amount ?? "")}"></label><label class="f"><span>% del gestor</span><input id="fPct" inputmode="decimal" value="${esc(form.pct ?? ag.pct)}"></label></div>` +
       `<div class="f"><span>¿Ya le pagaste al gestor?</span><div class="seg" style="margin:0"><button data-later="0" class="${form.later ? "" : "on"}">Sí, ya le pagué</button><button data-later="1" class="${form.later ? "on" : ""}">Le debo</button></div></div>` +
-      ctSelect(form.contact) + `<div class="two"><label class="f"><span>% del contacto</span><input id="fCp" inputmode="decimal" value="${esc(form.cpct ?? fmt(+ctOf(form.contact).pct || 0, 2))}"></label><label class="f manual"><span>N.º de confirmación</span><input id="fConf" value="${esc(form.conf ?? "")}" placeholder="opcional"></label></div>` +
-      `<div class="manual">` + when(form.tv) + `<div class="sum" id="fSum"></div></div><div class="err" id="fErr"></div><button class="save manual" id="fSave">Guardar Zelle</button><div id="capEnd"></div>`;
+      ctSelect(form.contact, false, form.via) + `<div class="two"><label class="f"><span id="fCpL">% del contacto (${(form.cmode ?? ctNow.mode) === "div" ? "divide" : "resta"})</span><input id="fCp" inputmode="decimal" value="${esc(form.cpct ?? fmt(+ctNow.pct || 0, 2))}"></label><label class="f manual"><span>N.º de confirmación</span><input id="fConf" value="${esc(form.conf ?? "")}" placeholder="opcional"></label></div>` +
+      `<div class="manual">` + when(form.tv) + `<div class="sum" id="fSum"></div></div><div class="err" id="fErr"></div><button class="save manual" id="fSave">Guardar ${zn}</button><div id="capEnd"></div>`;
   } else if (k === "clasica") {
     p.innerHTML = head(form.editId ? "Editar Clásica" : "Recoger Clásica") +
       `<p class="muted" style="margin:0 0 12px;font-size:14px">Recibes Clásica y pagas USD con el porcentaje dividiendo: 100 al 7 % → pagas 93,46. La ganancia aparece cuando cambies esa Clásica por USD (directo o pasando por USDT).</p>` +
@@ -569,7 +576,7 @@ function drawForm() {
   } else if (k === "contacto") {
     const zs = S.calc.recv.filter(z => z.contact === (form.contact || ""));
     p.innerHTML = head("Estado de cuenta" + (contacts().length > 1 ? "" : " del contacto")) + ctSelect(form.contact, true) +
-      `<div class="sum">Te debe<b class="num">${money(owedOf(form.contact), "USDT")}</b><span class="muted">${zs.length} Zelle sin cobrar</span></div>` +
+      `<div class="sum">Te debe<b class="num">${money(owedOf(form.contact), "USDT")}</b><span class="muted">${zs.length} envíos sin cobrar</span></div>` +
       `<div class="stmt">${zs.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; const old = Date.now() - z.t > 3 * 864e5; return `<div class="lot"><div>${z.opening ? "Deuda del conteo" : money(z.amount, "USD")}${op.conf ? " · " + esc(op.conf) : ""}<div class="m ${old && !z.opening ? "warnr" : ""}">${esc(dayLabel(localDay(z.t)))}${z.opening ? "" : " · " + esc(gName(op.agentName))}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") || '<div class="empty">No te debe nada.</div>'}</div>` +
       (zs.length ? `<div class="two" style="margin-top:12px"><button class="chip" id="stCopy">Copiar</button><button class="chip" id="stShare">Mandar</button></div>` : "") + `<p class="muted" id="stMsg" style="font-size:14px"></p>` +
       (zs.length ? `<button class="save" data-new="pago" data-ct="${esc(form.contact || "")}" style="margin-top:8px">Anotar un pago</button>` : "");
@@ -605,9 +612,10 @@ function readForm() {
   if (k === "zelle") {
     const ag = c.agents.find(a => a.id === v("fAg")) || { name: "Gestor", pays: "USD" };
     if (form.agent !== ag.id) { form.agent = ag.id; $("fPct").value = fmt(ag.pct, 2); }
-    if ($("fCt") && (form.contact || "") !== v("fCt")) { form.contact = v("fCt"); $("fCp").value = fmt(+ctOf(form.contact).pct || 0, 2); }
+    if ($("fCt") && (form.contact || "") !== v("fCt")) { form.contact = v("fCt"); form.cmode = null; $("fCp").value = fmt(+ctOf(form.contact).pct || 0, 2); $("fCpL").textContent = "% del contacto (" + (ctOf(form.contact).mode === "div" ? "divide" : "resta") + ")"; }
     Object.assign(form, { amount: v("fAmt"), pct: v("fPct"), cpct: v("fCp"), conf: v("fConf") });
-    return { type: "zelle", t, contact: form.contact || undefined, agentId: ag.id, agentName: ag.name, pays: ag.pays || "USD", amount: parseNum(form.amount), pct: parseNum(form.pct), cpct: parseNum(form.cpct), conf: (form.conf || "").trim(), later: form.later ? true : undefined };
+    const cmode = form.cmode ?? ctOf(form.contact).mode ?? "sub";
+    return { type: "zelle", t, contact: form.contact || undefined, ...(form.via === "paypal" ? { via: "paypal" } : {}), ...(cmode === "div" ? { cmode: "div" } : {}), agentId: ag.id, agentName: ag.name, pays: ag.pays || "USD", amount: parseNum(form.amount), pct: parseNum(form.pct), cpct: parseNum(form.cpct), conf: (form.conf || "").trim(), later: form.later ? true : undefined };
   }
   if (k === "pago") {
     if ($("fCt") && (form.contact || "") !== v("fCt")) { form.contact = v("fCt"); $("fOwed").innerHTML = `Te debe ahora<b class="num">${money(owedOf(form.contact), "USDT")}</b><span class="muted">El pago cubre primero los Zelle más antiguos de ${esc(ctName(form.contact))}.</span>`; }
@@ -893,7 +901,7 @@ function personData(name) {
 // Una línea en palabras, desde tu lado: qué te dio y qué le diste.
 function personLine(o) {
   const r = S.calc.res[o.id] || { info: [] }, i = r.info?.[0] || {};
-  if (o.type === "zelle") return { t: "Zelle " + money(+o.amount, "USD") + (o.conf ? " · " + o.conf : ""), d: (o.later ? "le toca " : "pagado al momento ") + money(i.paid || 0, SHORT[i.pays || o.pays || "USD"]) };
+  if (o.type === "zelle") return { t: zName(o) + " " + money(+o.amount, "USD") + (o.conf ? " · " + o.conf : ""), d: (o.later ? "le toca " : "pagado al momento ") + money(i.paid || 0, SHORT[i.pays || o.pays || "USD"]) };
   if (o.type === "pagogestor") return { t: "Le pagaste", d: money(+o.amt, SHORT[o.cur] || o.cur) };
   if (o.type === "deudagestor") return { t: +o.amt > 0 ? "Deuda de antes" : "Ajuste de deuda", d: money(Math.abs(+o.amt), SHORT[o.cur] || o.cur) };
   if (o.type === "cobrocli") return { t: "Te pagó", d: money(+o.amt, SHORT[o.cur] || o.cur) };
@@ -914,7 +922,7 @@ function openEdit(id) {
   const op = S.ops.find(o => o.id === id); if (!op) return;
   const base = { editId: op.id, editT: op.t, editCreated: op.created || op.t, editBy: op.by ?? null, tv0: localInput(op.t) };
   const f2 = v => (v == null || v === "" ? "" : fmt(+v, 6).replace(/\s/g, ""));
-  if (op.type === "zelle") return openSheet("zelle", { ...base, contact: op.contact || "", agent: op.agentId, amount: f2(op.amount), pct: f2(op.pct), cpct: f2(op.cpct), conf: op.conf || "", later: !!op.later });
+  if (op.type === "zelle") return openSheet("zelle", { ...base, contact: op.contact || "", via: op.via || "zelle", cmode: op.cmode || "sub", agent: op.agentId, amount: f2(op.amount), pct: f2(op.pct), cpct: f2(op.cpct), conf: op.conf || "", later: !!op.later });
   if (op.type === "pago") return openSheet("pago", { ...base, contact: op.contact || "", amt: f2(op.amt), cur: op.cur || "USDT" });
   if (op.type === "pagogestor") return openSheet("pagogestor", { ...base, agent: op.agentId, agentName: op.agentName, amt: f2(op.amt), cur: op.cur || "USD" });
   if (op.kind === "clasica") return openSheet("clasica", { ...base, amt: f2(op.getAmt), pct: f2(op.rate ? (op.rate - 1) * 100 : (op.getAmt / op.giveAmt - 1) * 100), who: op.who || "" });
@@ -925,7 +933,7 @@ function openEdit(id) {
 function openRepeat(id) {
   const op = S.ops.find(o => o.id === id); if (!op) return;
   const f2 = v => (v == null || v === "" ? "" : fmt(+v, 6).replace(/\s/g, ""));
-  if (op.type === "zelle") return openSheet("zelle", { contact: op.contact || "", agent: op.agentId, pct: f2(op.pct), cpct: f2(op.cpct), later: !!op.later });
+  if (op.type === "zelle") return openSheet("zelle", { contact: op.contact || "", via: op.via || "zelle", agent: op.agentId, pct: f2(op.pct), cpct: f2(op.cpct), later: !!op.later });
   if (op.type === "pago") return openSheet("pago", { contact: op.contact || "", cur: op.cur || "USDT" });
   if (op.type === "pagogestor") return openSheet("pagogestor", { agent: op.agentId, cur: op.cur || "USD" });
   if (op.kind === "clasica") return openSheet("clasica", { pct: f2(op.rate ? (op.rate - 1) * 100 : (op.getAmt / op.giveAmt - 1) * 100), who: op.who || "" });
@@ -1431,6 +1439,7 @@ document.addEventListener("click", async e => {
   if (t.id === "rcShare") return shareText(clientReportText(form.range), $("rcMsg"));
   if (t.id === "rcCopy") { try { await navigator.clipboard.writeText(clientReportText(form.range)); $("rcMsg").textContent = "Copiado."; } catch { $("rcMsg").textContent = "No se pudo copiar."; } return; }
   if (t.id === "rcCsv") { const b = new Blob([clientReportCSV(form.range)], { type: "text/csv" }), l = document.createElement("a"); l.href = URL.createObjectURL(b); l.download = "clientes-" + localDay() + ".csv"; document.body.appendChild(l); l.click(); l.remove(); $("rcMsg").textContent = "Descargado: ábrelo con Excel."; return; }
+  if (t.dataset.via && form?.kind === "zelle") { form.via = t.dataset.via; form.cpct = null; form.cmode = null; return drawForm(); }
   if (t.dataset.pcli) return openSheet(t.dataset.pcli, { who: t.dataset.pwho });
   if (t.dataset.curange) { form.range = t.dataset.curange; return drawForm(); }
   if (t.id === "cuCopy" || t.id === "cuShare") { const lc = (cfg().closes || {})[normW(form.who)] || 0, fr = form.range === "close" ? lc : form.range === "todo" ? 0 : form.range === "mes" ? new Date(monthStart() + "T00:00").getTime() : Date.now() - 7 * 864e5, txt = personText(form.who, fr); if (t.id === "cuShare") return shareText(txt, $("cuMsg")); try { await navigator.clipboard.writeText(txt); $("cuMsg").textContent = "Copiado."; } catch { $("cuMsg").textContent = "No se pudo copiar."; } return; }
@@ -1503,7 +1512,10 @@ document.addEventListener("change", async e => {
   }
   if (el.dataset.ct !== undefined && el.closest("#contacts")) {
     const i = +el.dataset.ct, k = el.dataset.k, list = contacts().map(x => ({ ...x }));
-    if (k === "pct") { const n = parseNum(el.value); if (!(n >= 0 && n < 50)) return; list[i].pct = n; } else { if (!el.value.trim()) return; list[i].name = el.value.trim(); }
+    if (k === "pct") { const n = parseNum(el.value); if (!(n >= 0 && n < 50)) return; list[i].pct = n; }
+    else if (k === "mode") list[i].mode = el.value;
+    else if (k === "pp") list[i].services = el.checked ? ["zelle", "paypal"] : ["zelle"];
+    else { if (!el.value.trim()) return; list[i].name = el.value.trim(); }
     await saveCfg({ ...cfg(), contacts: list, cpct: list[0].pct });
   }
 });

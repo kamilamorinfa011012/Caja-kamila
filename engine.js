@@ -221,7 +221,7 @@
           for (const z of recv) { if (rem <= EPS) break; if (z.left <= EPS || z.contact !== ck(op)) continue; const part = Math.min(rem, z.left); z.left = r6(z.left - part); rem = r6(rem - part); }
         } else if (op.type === "zelle") {
           const amount = +op.amount, pct = +op.pct || 0, cpct = +op.cpct || 0, pays = op.pays || "USD";
-          const paid = amount / (1 + pct / 100), owed = amount * (1 - cpct / 100);
+          const paid = amount / (1 + pct / 100), owed = op.cmode === "div" ? amount / (1 + cpct / 100) : amount * (1 - cpct / 100);
           r.info.push({ paid, owed, pays, later: !!op.later });
           const cost = {};
           if (op.later) {
