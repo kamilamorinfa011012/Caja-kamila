@@ -43,8 +43,9 @@ const ctList = via => via === "paypal" ? contacts().filter(hasPP) : contacts();
 const ctSelect = (sel, withOwed, via) => ctList(via).length < 2 && !(via === "paypal" && ctList(via).length === 1) ? "" : `<label class="f"><span>Contacto</span><select id="fCt">${ctList(via).map(x => `<option value="${esc(x.id)}" ${x.id === (sel || "") ? "selected" : ""}>${esc(x.name)} · ${x.mode === "div" ? "÷" : "−"}${fmt(+x.pct || 0, 2)} %${withOwed ? " · debe " + fmt(owedOf(x.id), 2) : ""}</option>`).join("")}</select></label>`;
 
 /* ---------- carga ---------- */
-const APP_VER = 42;
+const APP_VER = 43;
 async function boot() {
+  foldSettings();
   fillIcons();
   try { $("appVer").textContent = "Business Manager · versión " + APP_VER; } catch {}
   if (pinGet() && Date.now() - pinSeen() > pinFor() * 60000) lockNow();
@@ -146,6 +147,8 @@ const ICP = {
   coinC: '<circle cx="12" cy="12" r="9"/><path d="M14.8 9.2a4 4 0 1 0 0 5.6"/>',
   card: '<rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M2.5 10h19M6 14.5h4"/>',
   inbox: '<path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  person: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6"/>',
+  chart: '<path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/>',
   coinCheck: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
   swap: '<path d="M7 4 3 8l4 4M3 8h13M17 20l4-4-4-4M21 16H8"/>',
   plusMinus: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 6.5v5M9.5 9h5M9.5 16h5"/>',
@@ -182,6 +185,23 @@ function cardMoves(c) {
 }
 const GROUPS = [["Efectivo", ["CUP", "USD", "EUR"]], ["Transferencia y tarjeta", ["CUPT", "CLA"]], ["Cripto", ["USDT", "USDC"]]];
 function toUSD(c, v) { const R = E.rateTable(S.rates)(today()); if (!R || !R.USD || !R[c]) return null; return v * R[c] / R.USD; }
+// Ajustes: cada tarjeta se pliega para que la pantalla no sea tan larga.
+function foldSettings() {
+  for (const card of document.querySelectorAll("#v-ajustes > .card, #v-ajustes .card:not(.gwrap)")) {
+    if (card.tagName === "DETAILS" || card.closest("details") || !card.querySelector(":scope > h3")) continue;
+    const d = document.createElement("details"); d.className = card.className + " setc"; if (card.id) { d.id = card.id; card.removeAttribute("id"); }
+    const s = document.createElement("summary"); s.appendChild(card.querySelector(":scope > h3")); d.appendChild(s);
+    while (card.firstChild) d.appendChild(card.firstChild);
+    card.replaceWith(d);
+  }
+  // Orden: lo que más se toca primero.
+  const order = ["Gestores", "Contactos de Zelle y PayPal", "Clásica", "Tasas", "Avisos de caja", "Bloqueo con PIN", "Copia de seguridad", "Exportar a Excel"];
+  const host = $("guide")?.parentElement; if (!host) return;
+  const all = [...host.querySelectorAll(":scope > details.setc")], ver = $("appVer");
+  for (const t of order) { const el = all.find(d => d.querySelector("summary h3")?.textContent.trim() === t); if (el) host.appendChild(el); }
+  for (const el of all) if (!order.includes(el.querySelector("summary h3")?.textContent.trim())) host.appendChild(el);
+  if (ver) host.appendChild(ver);
+}
 function fillIcons(root = document) { for (const el of root.querySelectorAll("i[data-ic]")) el.outerHTML = ico(el.dataset.ic); }
 
 function renderHome() {
@@ -210,6 +230,8 @@ function renderHome() {
   else for (const x of owing) { const o = owedOf(x.id); if (o > 0.004) al.push(`<div class="alert"><span>Te debe ${esc(ctName(x.id))}<br><span class="muted">${S.calc.recv.filter(z => z.contact === x.id).length} envíos sin cobrar</span></span><b class="num">${money(o, "USDT")}</b></div>`); }
   if (!initMode()) for (const c of E.CURS) if (S.calc.balances[c] < -1e-6) al.push(`<div class="alert"><span>Caja en negativo: ${esc(N[c])}<br><span class="muted">Anota la entrada que falta</span></span><b class="num bad">${money(S.calc.balances[c], SHORT[c])}</b></div>`);
   if (mo.missing) al.push(`<div class="alert"><span>${mo.missing} operación(es) sin tasa del día<br><span class="muted">Su ganancia se suma cuando haya tasa</span></span><button class="mini" data-new="tasas">Poner tasa</button></div>`);
+  // El recordatorio de copia va al final: es útil pero no urgente.
+  al.sort((x, y) => (x.includes("Enviar copia") ? 1 : 0) - (y.includes("Enviar copia") ? 1 : 0));
   $("alerts").innerHTML = al.join("");
   renderMyPrices(); renderFast();
   const bs = S.calc.balances, have = E.CURS.filter(c => Math.abs(bs[c]) > 0.005);
@@ -301,6 +323,7 @@ function renderBoxes() {
   $("payWrap").hidden = !gs.length;
   $("payList").innerHTML = gs.map(g => `<div class="lot"><div>${esc(gName(g.name))}<div class="m">${g.n} Zelle sin pagarle</div></div><div style="display:flex;align-items:center;gap:10px"><b class="num">${Object.entries(g.tot).map(([c, v]) => money(v, SHORT[c])).join(" + ")}</b><button class="mini" data-paygest="${esc(g.id)}">Pagar</button></div></div>`).join("");
   $("owedTot").textContent = money(S.calc.owedTotal, "USDT");
+  $("owedH").textContent = contacts().length > 1 ? "Te deben tus contactos" : "Te debe tu contacto";
   $("owedList").innerHTML = S.calc.recv.length ? S.calc.recv.map(z => { const op = S.ops.find(o => o.id === z.opId) || {}; return `<div class="lot"><div>${z.opening ? "Deuda del conteo" : zName(op) + " " + money(z.amount, "USD")}<div class="m">${contacts().length > 1 ? esc(ctName(z.contact)) + " · " : ""}${esc(dayLabel(localDay(z.t)))}${z.opening ? "" : " · " + esc(gName(op.agentName))}</div></div><div class="num"><b>${money(z.left, "USDT")}</b>${z.left < z.owed - 1e-6 ? `<div class="m">de ${money(z.owed, "USDT")}</div>` : ""}</div></div>`; }).join("") : '<div class="empty">No te deben nada.</div>';
   $("lotsTitle").textContent = "Lotes de " + N[S.box];
   const lots = S.calc.lots[S.box] || [];
