@@ -43,7 +43,7 @@ const ctList = via => via === "paypal" ? contacts().filter(hasPP) : contacts();
 const ctSelect = (sel, withOwed, via) => ctList(via).length < 2 && !(via === "paypal" && ctList(via).length === 1) ? "" : `<label class="f"><span>Contacto</span><select id="fCt">${ctList(via).map(x => `<option value="${esc(x.id)}" ${x.id === (sel || "") ? "selected" : ""}>${esc(x.name)} · ${x.mode === "div" ? "÷" : "−"}${fmt(+x.pct || 0, 2)} %${withOwed ? " · debe " + fmt(owedOf(x.id), 2) : ""}</option>`).join("")}</select></label>`;
 
 /* ---------- carga ---------- */
-const APP_VER = 43;
+const APP_VER = 44;
 async function boot() {
   foldSettings();
   fillIcons();
@@ -330,7 +330,17 @@ function renderBoxes() {
   $("lotsList").innerHTML = lots.length ? lots.map(l => `<div class="lot"><div>${money(l.qty, SHORT[S.box])}<div class="m">${esc(lotSrc(l))} · ${esc(dayLabel(localDay(l.t)))}</div></div><div class="num" style="text-align:end">${esc(costLabel(l))}</div></div>`).join("") : '<div class="empty">Sin lotes en esta caja.</div>';
 }
 function costLabel(l) { const ks = Object.keys(l.cost); if (ks.length === 1) { const c = ks[0], per = l.cost[c] / l.qty; if (c === E.key(l.cur)) return "propio"; return "costó " + money(l.cost[c], SHORT[c]) + `\n(${fmt(per, 4)} c/u)`; } return "costo mixto"; }
-function lotSrc(l) { const op = S.ops.find(o => o.id === l.origin); if (op?.type === "zelle") return zName(op) + " " + money(+op.amount, "USD"); if (op?.type === "cambio") return "Cambio" + (op.who ? " con " + op.who : ""); if (op?.type === "aporte") return "Entrada"; return l.src || "Lote"; }
+// De qué operación salió el lote (la que lo creó), con su hora, para poder encontrarla en el historial.
+function lotSrc(l) {
+  const byId = S.ops.find(o => o.id === String(l.id).split(":")[0]), op = byId || S.ops.find(o => o.id === l.origin);
+  const when = op ? " · " + localDay(op.t).slice(8) + "/" + localDay(op.t).slice(5, 7) + " " + timeLabel(op.t) : "";
+  if (op?.type === "zelle") return zName(op) + " " + money(+op.amount, "USD") + when;
+  if (op?.type === "cambio") return "Cambio" + (op.who ? " con " + op.who : "") + " (" + money(+op.giveAmt, SHORT[op.giveCur]) + " → " + money(+op.getAmt, SHORT[op.getCur]) + ")" + when;
+  if (op?.type === "aporte") return "Entrada" + (op.note ? " (" + op.note + ")" : "") + when;
+  if (op?.type === "pago") return "Pago de " + ctName(op.contact) + when;
+  if (op?.type === "cobrocli") return "Cobro a " + (op.who || "cliente") + when;
+  return (l.src || "Lote") + when;
+}
 
 function renderHist() {
   const T = [["all", "Todo"], ["zelle", "Zelle"], ["pago", "Pagos"], ["pagogestor", "A gestores"], ["cambio", "Cambios"], ["aporte", "Entradas"]];
